@@ -1,70 +1,163 @@
 ---
+import CanvasSurface from "@/components/CanvasSurface.astro";
+import ExcerptCard from "@/components/blog/ExcerptCard.astro";
+import ArticleMap from "@/components/blog/ArticleMap.astro";
+import ArticleGallery from "@/components/blog/ArticleGallery.astro";
 import Layout from "../../layouts/Layout.astro";
 import { getCollection, render } from "astro:content";
-import { getCategoryHref, getTagHref } from "@/lib/home";
+import { ZoomIn } from "lucide-react";
+import { articleArtwork } from "@/lib/artwork";
+import { getCategoryHref, getTagHref, homeData, readingTime } from "@/lib/home";
 
 export async function getStaticPaths() {
-  const posts = await getCollection("blog");
-  return posts.map((post) => ({
+  const posts = (await getCollection("blog")).sort((a, b) =>
+    (b.data.date?.getTime() ?? 0) - (a.data.date?.getTime() ?? 0)
+  );
+  const neighbors = posts.map(({ id, data }) => ({ href: `/blogs/${id}`, title: data.title, art: articleArtwork(id) }));
+  return posts.map((post, i) => ({
     params: { id: post.id },
-    props: { post },
+    props: { post, older: neighbors.at(i + 1), newer: i > 0 ? neighbors[i - 1] : undefined },
   }));
 }
 
-const { post } = Astro.props;
-const { Content } = await render(post);
+const { post, older, newer } = Astro.props;
+const { Content, headings } = await render(post);
+const sections = headings.filter(({ depth }) => depth <= 3);
+const date = post.data.date;
+const dateLabel = date?.toLocaleDateString("zh-CN", { timeZone: "UTC", dateStyle: "long" });
+const poem = post.data.categories.includes("诗词");
+const cover = articleArtwork(post.id);
+const tags = post.data.tags.filter(tag => !post.data.categories.includes(tag));
+const minutes = readingTime(post.body ?? "");
+const hasMap = !poem && minutes >= 3 && sections.length >= 2;
 ---
 
-<Layout title={`${post.data.title} · Reaink`} showPageview={true}>
-  <article class="prose prose-neutral dark:prose-invert max-w-none">
-    <header class="not-prose mb-8">
-      <div class="flex flex-wrap gap-2 mb-3">
-        {
-          post.data.categories.map((cat) => (
-            <a
-              href={getCategoryHref(cat)}
-              class="rounded-full bg-primary/10 px-3 py-0.5 text-xs text-primary transition-colors hover:bg-primary/16"
-            >
-              {cat}
-            </a>
-          ))
-        }
-      </div>
-      <h1 class="text-3xl font-bold tracking-tight mb-3">{post.data.title}</h1>
-      <div class="flex items-center gap-4 text-sm text-muted-foreground">
-        {
-          post.data.date && (
-            <time>
-              {new Date(post.data.date).toLocaleDateString("zh-CN", {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
-            </time>
-          )
-        }
-        <div class="flex flex-wrap items-center gap-1.5">
-          {
-            post.data.tags.map((tag) => (
-              <a
-                href={getTagHref(tag)}
-                class="rounded-full px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-primary/8 hover:text-primary"
-              >
-                #{tag}
-              </a>
-            ))
-          }
+<Layout title={`${post.data.title} · Reaink`} showPageview wide>
+  <article class="reading-page">
+    <header class:list={["masthead", { illustrated: cover, verse: poem }]}>
+      <div class="heading-copy">
+        <nav class="breadcrumb" aria-label="文章分类">
+          <a href="/blogs">博客</a>
+          {post.data.categories.map((category) => <><span aria-hidden="true">/</span><a href={getCategoryHref(category)}>{category}</a></>)}
+        </nav>
+        <h1>{post.data.title}</h1>
+        <div class="byline">
+          <a class="author" href="/" rel="author">{homeData.hero.name}</a>
+          {date && <time datetime={date.toISOString()}>{dateLabel}</time>}
+          <span>{minutes} 分钟阅读</span>
         </div>
+        {tags.length > 0 && <div class="tags">{tags.map((tag) => <a href={getTagHref(tag)}>#{tag}</a>)}</div>}
       </div>
+      {cover && <a class="cover-print surface-card surface-lift" data-article-cover href={cover.src} aria-label={`查看大图，${cover.alt}`}>
+        <img src={cover.src} alt={cover.alt} width="1180" height="787" fetchpriority="high" />
+        <span class="enlarge" aria-hidden="true"><ZoomIn size={18} strokeWidth={1.6} /></span>
+      </a>}
     </header>
-    <Content />
-  </article>
 
-  <div class="mt-12 pt-6 border-t border-border">
-    <a
-      href="/blogs"
-      class="text-sm text-muted-foreground hover:text-foreground transition-colors"
-      >← 返回博客列表</a
-    >
-  </div>
+    <div class:list={["reading-grid", { "with-map": hasMap }]}>
+      <aside class="reading-rail">
+        {sections.length > 0 && <nav class="toc-nav" aria-label="本文目录">
+          <details open>
+            <summary>本文目录</summary>
+            <ol>{sections.map(({ depth, slug, text }) => (
+              <li class:list={[{ nested: depth === 3 }]}><a href={`#${slug}`}>{text}</a></li>
+            ))}</ol>
+          </details>
+        </nav>}
+        <ExcerptCard title={post.data.title} date={dateLabel} />
+      </aside>
+      {hasMap && <ArticleMap sections={sections} />}
+      <div class="column">
+        <CanvasSurface id="article-text" blocks class:list={["article-text prose prose-neutral dark:prose-invert", { poem }]}>
+          <Content />
+        </CanvasSurface>
+        <nav class="adjacent" aria-label="相邻文章">
+          {[{ post: older, label: "← 上一篇" }, { post: newer, label: "下一篇 →" }].map(({ post: next, label }) => next &&
+            <CanvasSurface data-row-preview={next.art ? "" : undefined}>
+              <a href={next.href}>
+                {next.art && <span class="row-print"><img data-print-pixels src={next.art.thumb} alt="" width="192" height="144" loading="lazy" decoding="async" /></span>}
+                <span class="next-story"><small>{label}</small><span data-ink-target>{next.title}</span></span>
+              </a>
+            </CanvasSurface>
+          )}
+        </nav>
+        <a class="all-posts" href="/blogs">返回博客列表</a>
+      </div>
+    </div>
+  </article>
+  <ArticleGallery />
 </Layout>
+
+<script>
+  const contents = document.querySelector<HTMLDetailsElement>(".toc-nav details");
+  if (contents && matchMedia("(max-width: 48rem)").matches) contents.open = false;
+</script>
+
+<style>
+  .reading-page { max-width: 74rem; margin-inline: auto; }
+  .masthead { padding-bottom: clamp(.75rem, 1.7vw, 1.5rem); }
+  .illustrated {
+    display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    grid-template-areas: "art title"; gap: clamp(1.85rem, 4.3vw, 4rem); align-items: center;
+  }
+  .illustrated.verse { grid-template-columns: minmax(0, .9fr) minmax(0, 1.22fr); grid-template-areas: "title art"; }
+  .heading-copy { grid-area: title; min-width: 0; }
+  .breadcrumb, .byline, .tags { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .9rem; }
+  .breadcrumb { font-size: .84rem; font-weight: 550; color: var(--ink-accent); }
+  .breadcrumb span { color: var(--muted-foreground); }
+  h1 { max-width: 21em; margin: clamp(1rem, 2.4vw, 2.25rem) 0 clamp(1.05rem, 2.3vw, 2rem); font: 620 clamp(2.1rem, 3.65vw, 3.65rem)/1.13 var(--font-sans); letter-spacing: -.045em; overflow-wrap: anywhere; text-wrap: balance; }
+  .verse h1 { max-width: 7em; font-family: var(--font-editorial); font-size: clamp(2.35rem, 4.6vw, 4.5rem); font-weight: 550; line-height: 1.29; }
+  .cover-print { grid-area: art; position: relative; display: block; overflow: hidden; aspect-ratio: 1.57; border-radius: var(--radius-feature); cursor: zoom-in; }
+  .cover-print img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .enlarge { position: absolute; right: .85rem; bottom: .85rem; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; color: #17283c; background: #f5f3ebed; border-radius: 50%; box-shadow: 0 3px 9px #1018252e; pointer-events: none; }
+  .cover-print:hover .enlarge, .cover-print:focus-visible .enlarge { color: #fff; background: #253748; }
+  .cover-print:focus-visible { outline-offset: 3px; }
+  .byline { color: var(--muted-foreground); font-size: .82rem; font-variant-numeric: tabular-nums; }
+  .author { color: var(--foreground); font-weight: 650; }
+  .tags { margin-top: .42rem; gap: .2rem .6rem; color: var(--muted-foreground); font-size: .78rem; }
+  .reading-grid { display: grid; max-width: 67rem; margin-inline: auto; grid-template-columns: minmax(11rem, .7fr) minmax(0, 2.4fr); gap: clamp(2rem, 5vw, 5rem); margin-top: clamp(1.65rem, 4vw, 3.5rem); }
+  .reading-rail { align-self: start; position: sticky; top: 1.25rem; min-width: 0; }
+  .toc-nav { margin-bottom: 1.5rem; }
+  .toc-nav summary { font-size: .85rem; font-weight: 700; cursor: pointer; }
+  .toc-nav ol { margin-top: .7rem; padding-left: .8rem; border-left: 1px solid var(--border); max-height: 52vh; overflow-y: auto; }
+  .toc-nav li + li { margin-top: .35rem; }
+  .toc-nav li.nested { padding-left: .7rem; }
+  .toc-nav li a { display: block; padding-block: .2rem; color: var(--muted-foreground); font-size: .82rem; line-height: 1.6; overflow-wrap: anywhere; }
+  a:hover, .toc-nav li a:hover { color: var(--ink-accent); text-decoration: underline; text-underline-offset: .2em; }
+  .column { min-width: 0; max-width: 43rem; }
+  .with-map { max-width: none; grid-template-columns: minmax(9rem, .62fr) minmax(0, 2.55fr) minmax(5.75rem, .42fr); grid-template-areas: "rail text map"; gap: clamp(1.25rem, 2.5vw, 2.6rem); }
+  .with-map .reading-rail { grid-area: rail; }
+  .with-map .column { grid-area: text; }
+  .toc-nav li a[aria-current="location"] { color: var(--ink-accent); font-weight: 720; }
+  .article-text { max-width: none; color: var(--foreground); overflow-wrap: anywhere; font-size: clamp(1rem, 1.3vw, 1.12rem); line-height: 1.9; }
+  .article-text :global(:is(h1, h2, h3, h4)) { scroll-margin-block-start: 1.5rem; color: var(--foreground); font-family: var(--font-editorial); line-height: 1.4; }
+  .article-text :global(p), .article-text :global(li) { text-wrap: pretty; }
+  .article-text :global(a) { color: var(--ink-accent); text-underline-offset: .2em; }
+  .article-text :global(blockquote) { padding-left: 1.15rem; border-left: 3px solid var(--ink-accent); color: var(--foreground); font-style: normal; font-weight: 460; }
+  .article-text :global(blockquote p::before), .article-text :global(blockquote p::after) { content: none; }
+  .article-text :global(pre) { max-width: 100%; overflow-x: auto; padding: 1.1rem 1.25rem; border: 1px solid var(--border); border-radius: .3rem; font-size: .84rem; line-height: 1.7; }
+  .article-text :global(iframe) { display: block; max-width: 100%; }
+  .article-text :global(.bilibili) { width: 100%; height: auto; aspect-ratio: 16/9; }
+  .poem :global(p) { font-family: var(--font-editorial); font-size: 1.55rem; line-height: 2; white-space: pre-line; }
+  .adjacent { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: 1rem; margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--surface-edge); }
+  .adjacent a { display: flex; align-items: center; gap: .75rem; padding: .5rem; border-radius: .85rem; overflow-wrap: anywhere; font-weight: 580; }
+  .adjacent a:is(:hover, :focus-visible) { background: var(--surface); text-decoration: none; }
+  .adjacent .row-print { flex: 0 0 4.5rem; }
+  .next-story { display: grid; gap: .3rem; min-width: 0; }
+  .adjacent small, .all-posts { font-size: .81rem; color: var(--muted-foreground); font-weight: 400; }
+  .all-posts { display: inline-block; margin-top: 1.5rem; }
+  @media (max-width: 48rem) {
+    .illustrated, .illustrated.verse { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "art"; gap: 1.15rem; }
+    .cover-print { aspect-ratio: 1.87; max-height: 19rem; }
+    .verse .cover-print { aspect-ratio: 1.71; }
+    h1 { margin: .8rem 0 .9rem; font-size: clamp(1.95rem, 7.8vw, 3.15rem); }
+    .verse h1 { max-width: 10em; font-size: clamp(2.2rem, 8.2vw, 3.4rem); }
+    .reading-grid { display: block; }
+    .reading-rail { position: static; margin-bottom: 1.6rem; }
+    .toc-nav { margin-bottom: .9rem; }
+    .column { margin-inline: auto; }
+    .byline { gap: .4rem .7rem; }
+    .with-map:has(article-map:not([hidden])) .toc-nav { display: none; }
+  }
+  @media print { .reading-rail, .adjacent, .all-posts, .enlarge { display: none; } .reading-grid { display: block; } }
+</style>

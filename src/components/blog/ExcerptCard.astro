@@ -1,0 +1,176 @@
+---
+import { Bookmark, Download, X } from "lucide-react";
+import CanvasSurface from "@/components/CanvasSurface.astro";
+
+interface Props { title: string; date?: string }
+const { title, date } = Astro.props;
+---
+
+<div class="excerpt-tool">
+  <button type="button" class="make" data-make hidden><Bookmark size={16} aria-hidden="true" />制作摘页</button>
+  <button type="button" class="make selection-action" data-selection hidden>摘取选文</button>
+  <dialog aria-labelledby="excerpt-heading">
+    <header class="dialog-head">
+      <h2 id="excerpt-heading">制作摘页</h2>
+      <form method="dialog"><button class="close" aria-label="关闭摘页预览"><X size={18} aria-hidden="true" /></button></form>
+    </header>
+    <CanvasSurface class="card-preview">
+      <div class="card-paper">
+        <div class="rule blue" data-rule></div>
+        <div class="imprint"><span data-ink>Rea.ink</span>{date && <time data-ink>{date}</time>}</div>
+        <div class="card-content">
+          <span class="quote-mark" aria-hidden="true" data-ink>“</span>
+          <p class="quotation" data-quote data-ink></p>
+        </div>
+        <div class="rule" data-rule></div>
+        <p class="credit" data-ink>{title}</p>
+      </div>
+    </CanvasSurface>
+    <footer class="dialog-actions">
+      <p aria-live="polite" data-note></p>
+      <button type="button" data-save><Download size={16} aria-hidden="true" />下载 PNG</button>
+    </footer>
+  </dialog>
+</div>
+
+<style>
+  .make:not([hidden]), [data-save], .close { display: inline-flex; align-items: center; justify-content: center; gap: .48rem; cursor: pointer; }
+  .make { min-height: 2.6rem; color: var(--ink-accent); border: 1px solid var(--border); border-radius: .28rem; padding: .35rem .75rem; font-size: .85rem; font-weight: 650; }
+  .make:hover { border-color: var(--ink-accent); }
+  .selection-action { position: fixed; right: 1rem; bottom: max(1.1rem, env(safe-area-inset-bottom)); z-index: 4; color: var(--background); background: var(--foreground); }
+  dialog { width: min(29rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: clamp(.85rem, 3vw, 1.4rem); overflow: auto; border: 1px solid var(--border); border-radius: .5rem; background: var(--background); color: var(--foreground); }
+  dialog::backdrop { background: rgb(14 25 43 / .65); }
+  .dialog-head, .dialog-actions, .imprint { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .dialog-head { margin-bottom: .7rem; }
+  h2 { font-size: 1.1rem; font-weight: 700; }
+  .close { width: 2rem; height: 2rem; }
+  .card-paper { padding: clamp(1.15rem, 3vw, 1.85rem); background: #f4f3ed; color: #1a2941; }
+  .rule { height: 1px; background: #9096a4; }
+  .rule.blue { height: 5px; background: #324fa1; }
+  .imprint { align-items: baseline; margin-top: .65rem; font: 600 1.5rem/1.25 Georgia, serif; }
+  .imprint time { font: .72rem/1.25 ui-monospace, monospace; color: #47536a; }
+  .card-content { display: grid; align-content: center; gap: .15rem; min-height: 13rem; padding-block: 1rem 1.4rem; }
+  .quote-mark { color: #324fa1; font: 4.3rem/.75 Georgia, serif; }
+  .quotation { white-space: pre-line; overflow-wrap: anywhere; font: 520 clamp(1.12rem, 3.8vw, 1.55rem)/1.62 var(--font-editorial); }
+  .credit { color: #47536a; margin-top: .7rem; font: 560 .85rem/1.55 var(--font-sans); overflow-wrap: anywhere; }
+  .dialog-actions { margin-top: .9rem; }
+  [data-note] { color: var(--muted-foreground); font-size: .75rem; line-height: 1.5; }
+  [data-save] { flex: none; min-height: 2.5rem; padding: .4rem .8rem; border-radius: .25rem; color: var(--background); background: var(--foreground); font-size: .85rem; }
+</style>
+
+<script>
+  function exportNative(canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext("2d");
+    const content = canvas.querySelector(":scope > [drawable]");
+    if (!content || !ctx || !("drawElementImage" in ctx) || typeof ctx.drawElementImage !== "function") return;
+    const draw = ctx.drawElementImage.bind(ctx);
+    const width = canvas.width, height = canvas.height;
+    try {
+      canvas.width = 1080;
+      canvas.height = Math.round(1080 * height / width);
+      draw(content, 0, 0, canvas.width, canvas.height, { preserveElementGeometry: true });
+      return canvas.toDataURL("image/png");
+    } finally {
+      canvas.width = width;
+      canvas.height = height;
+      draw(content, 0, 0, width, height);
+    }
+  }
+
+  // Follow the browser's actual line breaks when HTML-in-Canvas is unavailable.
+  function renderCard(paper: HTMLElement) {
+    const bounds = paper.getBoundingClientRect();
+    const canvas = document.createElement("canvas");
+    const scale = 1080 / bounds.width;
+    canvas.width = 1080;
+    canvas.height = Math.ceil(bounds.height * scale);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    ctx.scale(scale, scale);
+    ctx.fillStyle = getComputedStyle(paper).backgroundColor;
+    ctx.fillRect(0, 0, bounds.width, bounds.height);
+    for (const node of paper.querySelectorAll<HTMLElement>("[data-rule], [data-ink]")) {
+      const style = getComputedStyle(node);
+      if (node.hasAttribute("data-rule")) {
+        const rect = node.getBoundingClientRect();
+        ctx.fillStyle = style.backgroundColor;
+        ctx.fillRect(rect.x - bounds.x, rect.y - bounds.y, rect.width, rect.height);
+        continue;
+      }
+      const text = node.firstChild;
+      if (!(text instanceof Text)) continue;
+      ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      ctx.fillStyle = style.color;
+      ctx.textBaseline = "middle";
+      const range = document.createRange();
+      let offset = 0, line = "", x = 0, y = 0;
+      for (const char of text.data) {
+        range.setStart(text, offset);
+        offset += char.length;
+        range.setEnd(text, offset);
+        const rect = range.getBoundingClientRect();
+        const center = rect.y + rect.height / 2 - bounds.y;
+        if (line && (Math.abs(center - y) > 2 || char === "\n")) {
+          ctx.fillText(line, x, y);
+          line = "";
+        }
+        if (char === "\n") continue;
+        if (!line) { x = rect.x - bounds.x; y = center; }
+        line += char;
+      }
+      if (line) ctx.fillText(line, x, y);
+    }
+    return canvas;
+  }
+
+  const tool = document.querySelector<HTMLElement>(".excerpt-tool")!;
+  const make = tool.querySelector<HTMLButtonElement>("[data-make]")!;
+  const pick = tool.querySelector<HTMLButtonElement>("[data-selection]")!;
+  const dialog = tool.querySelector("dialog")!;
+  const note = dialog.querySelector<HTMLElement>("[data-note]")!;
+  const quote = dialog.querySelector<HTMLElement>("[data-quote]")!;
+  const paper = dialog.querySelector<HTMLElement>(".card-paper")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+  const body = document.getElementById("article-text")!;
+  let selected = "";
+  make.hidden = false;
+  document.addEventListener("selectionchange", () => {
+    if (dialog.open) return;
+    const selection = getSelection();
+    selected = selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
+      ? selection.toString().trim() : "";
+    pick.hidden = !selected;
+  });
+  for (const button of [make, pick]) {
+    button.addEventListener("mousedown", (event) => { if (selected) event.preventDefault(); });
+    button.addEventListener("click", () => {
+      const first = [...body.querySelectorAll("p, li, pre")].map((el) => el.textContent?.trim()).find(Boolean);
+      const chars = Array.from((selected || first || body.textContent || "").trim());
+      quote.textContent = chars.length > 180 ? chars.slice(0, 180).join("") + "…" : chars.join("");
+      note.textContent = chars.length > 180 ? "已节选前 180 字。" : selected ? "选自正文" : "可先在正文选一段文字。";
+      dialog.showModal();
+      pick.hidden = true;
+    });
+  }
+  dialog.addEventListener("close", () => { selected = ""; make.focus({ preventScroll: true }); });
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    try {
+      await document.fonts.ready;
+      await new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready())));
+      const native = dialog.querySelector<HTMLCanvasElement>("[data-painted] > canvas");
+      let png: string | undefined;
+      if (native) {
+        try { png = exportNative(native); } catch { /* Use the standard 2D renderer below. */ }
+      }
+      const link = document.createElement("a");
+      link.download = `${document.querySelector("h1")!.textContent?.trim()}-摘页.png`;
+      link.href = png ?? renderCard(paper).toDataURL("image/png");
+      link.click();
+    } catch {
+      note.textContent = "图片生成失败，可复制预览中的文字。";
+    } finally {
+      save.disabled = false;
+    }
+  });
+</script>

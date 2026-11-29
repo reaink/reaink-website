@@ -1,59 +1,155 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import { getCollection } from "astro:content";
-import HeroGrid from "@/components/HeroGrid";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, MapPin, Pause, Play } from "lucide-react";
+import CanvasSurface from "@/components/CanvasSurface.astro";
+import SignalScreen from "@/components/SignalScreen.astro";
+import ActivityFeed from "@/components/ActivityFeed";
 import SectionPanel from "@/components/home/SectionPanel.astro";
-import ProjectList from "@/components/home/ProjectList";
+import InkBackdrop from "@/components/home/InkBackdrop.astro";
+import ProjectList from "@/components/home/ProjectList.astro";
 import PostList from "@/components/home/PostList.astro";
-import {
-	homeData,
-	selectProjectsByRepositories,
-	serializePosts,
-	type SerializedPost,
-} from "@/lib/home";
+import { homeData, selectProjectsByRepositories, serializePosts } from "@/lib/home";
+import { iconMap } from "@/lib/icons";
+import { articleArtwork } from "@/lib/artwork";
 
-const allPosts = (await getCollection("blog")).sort((a, b) => {
-	const dateA = a.data.date ? new Date(a.data.date).getTime() : 0;
-	const dateB = b.data.date ? new Date(b.data.date).getTime() : 0;
-	return dateB - dateA;
-});
-
-const recentPosts: SerializedPost[] = serializePosts(allPosts.slice(0, 5));
-const allProjects = homeData.projects;
-const projectCount = homeData.github.projectCountFallback;
-const featuredProjects = selectProjectsByRepositories(
-	allProjects,
-	homeData.github.featuredRepositories,
+const { hero, github, social, sections } = homeData;
+const posts = (await getCollection("blog")).sort((a, b) =>
+  (b.data.date?.getTime() ?? 0) - (a.data.date?.getTime() ?? 0)
 );
-const projects = selectProjectsByRepositories(
-	allProjects,
-	homeData.github.projectRepositories,
-);
+const archive = serializePosts(posts);
+const [leadPost, ...otherPosts] = archive;
+const leadArt = leadPost && articleArtwork(leadPost.id);
+const projects = selectProjectsByRepositories(homeData.projects, [...github.featuredRepositories, ...github.projectRepositories]);
 ---
 
-<Layout title="Reaink · 个人网站" wide={true} pageBackdrop={true}>
-	<section class="relative isolate mb-8">
-		<HeroGrid
-			client:only="react"
-			posts={recentPosts}
-			featuredProjects={featuredProjects}
-			totalProjectCount={projectCount}
-			githubUsername={homeData.github.username}
-			twitterUsername={homeData.social.twitterUsername}
-			postCount={allPosts.length}
-			hero={homeData.hero}
-		/>
-	</section>
+<Layout title="Rea.ink · 开源项目与个人博客" wide>
+  <section class="cover" aria-labelledby="cover-title">
+    <InkBackdrop />
+    <div class="shell cover-grid">
+      <div class="cover-copy">
+        <div class="location"><MapPin aria-hidden="true" size={14} /> {hero.location}<span>UTC+8</span>
+          <button type="button" data-motion-toggle hidden aria-label="暂停首页动效" title="暂停首页动效">
+            <Pause data-pause-icon size={14} aria-hidden="true" /><Play data-play-icon size={14} aria-hidden="true" />
+          </button>
+        </div>
+        <CanvasSurface data-magnetic-title>
+          <h1 id="cover-title" data-magnetic-ink>{hero.name}<span>.ink</span></h1>
+        </CanvasSurface>
+        <CanvasSurface>
+          <div class="cover-details">
+            <p class="intro">{hero.intro}</p>
+            <p class="now">{hero.now}</p>
+            <div class="cover-actions">
+              <a class="primary-action" href="#projects">浏览开源项目 <ArrowDownRight aria-hidden="true" size={17} /></a>
+              <a class="secondary-action" href="/blogs">读博客 <ArrowRight aria-hidden="true" size={17} /></a>
+            </div>
+            <div class="social-links">
+              {hero.actions.map(({ href, label, icon, external }) => {
+                const Icon = icon && iconMap[icon];
+                return <a href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>
+                  {Icon && <Icon aria-hidden="true" className="size-3.5" />} {label}
+                </a>;
+              })}
+            </div>
+          </div>
+        </CanvasSurface>
+      </div>
+      <div class="instrument">
+        <SignalScreen projects={projects} posts={archive} />
+      </div>
+    </div>
+  </section>
 
-	<section class="relative">
-		<div class="grid gap-4 xl:grid-cols-[1.05fr_1.35fr] xl:gap-5">
-			<SectionPanel {...homeData.sections.projects}>
-				<ProjectList projects={projects} />
-			</SectionPanel>
-
-			<SectionPanel {...homeData.sections.posts}>
-				<PostList posts={recentPosts} />
-			</SectionPanel>
-		</div>
-	</section>
+  <div class="shell home-index">
+    <div class="home-columns">
+      <SectionPanel id="projects" {...sections.projects}>
+        <ProjectList projects={projects} />
+      </SectionPanel>
+      <SectionPanel {...sections.posts} linkLabel={`全部 ${posts.length} 篇 →`}>
+        {leadPost && <CanvasSurface class="lead-card surface-card surface-lift" data-row-preview={leadArt ? "" : undefined}>
+          <a class="lead-story" href={`/blogs/${leadPost.id}`}>
+            {leadArt && <span class="row-print"><img data-print-pixels src={leadArt.src} width="1180" height="787" alt={leadArt.alt} loading="lazy" /></span>}
+            <div>
+              <p>{leadPost.categories.join(" · ")}{leadPost.date && <time datetime={leadPost.date}>{leadPost.date.slice(0, 10)}</time>}</p>
+              <h3><span data-ink-target>{leadPost.title}</span> <ArrowUpRight size={15} aria-hidden="true" /></h3>
+            </div>
+          </a>
+        </CanvasSurface>}
+        <PostList posts={otherPosts.slice(0, 4)} />
+      </SectionPanel>
+    </div>
+    <SectionPanel title="开发动态">
+      <CanvasSurface class="activity surface-card">
+        <ActivityFeed client:visible githubUsername={github.username} twitterUsername={social.twitterUsername} />
+      </CanvasSurface>
+    </SectionPanel>
+  </div>
 </Layout>
+
+<style>
+  .cover { position: relative; isolation: isolate; }
+  .cover-grid {
+    --column-gap: clamp(2rem, 4.6vw, 4.7rem);
+    display: grid; grid-template-columns: minmax(0, .79fr) minmax(0, 1.21fr);
+    align-items: center; gap: var(--column-gap); padding-block: clamp(2rem, 3.5vw, 3.65rem);
+  }
+  .cover-copy { min-width: 0; }
+  .cover-copy :global([data-magnetic-title]) {
+    width: calc(100% + var(--column-gap) / 2); container-type: inline-size;
+    margin-block: .3rem clamp(.65rem, 1.1vw, 1rem);
+  }
+  .cover-details { padding: .25rem; }
+  .location, .cover-actions, .cover-actions a, .social-links, .social-links a { display: flex; align-items: center; }
+  .location { gap: .45rem; color: var(--muted-foreground); font-size: .82rem; }
+  .location :global(svg) { color: var(--ink-accent); }
+  .location span { margin-inline-start: .35rem; padding-inline-start: .8rem; border-left: 1px solid var(--border); font: .76rem ui-monospace, monospace; }
+  .location button { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; cursor: pointer; }
+  .location button:hover { background: var(--surface); }
+  .location button[hidden], .location button:not([data-paused]) :global([data-play-icon]),
+  .location button[data-paused] :global([data-pause-icon]) { display: none; }
+  h1 {
+    --masthead-size: clamp(4.6rem, 9.1vw, 8.4rem);
+    width: fit-content; padding: .035em .32em .045em .035em;
+    font: 685 var(--masthead-size)/1.11 var(--font-sans); letter-spacing: -.076em;
+  }
+  @supports (font-size: 1cqi) { h1 { font-size: min(var(--masthead-size), 27cqi); } }
+  h1 span { color: var(--ink-accent); font: italic 500 .98em/1 Georgia, serif; letter-spacing: -.07em; }
+  .intro { font-size: clamp(1.1rem, 1.5vw, 1.4rem); font-weight: 580; line-height: 1.65; text-wrap: balance; }
+  .now { margin-top: .5rem; max-width: 26rem; font-size: .99rem; line-height: 1.85; color: var(--muted-foreground); text-wrap: pretty; }
+  .cover-actions { gap: 1.6rem; margin-top: 1.6rem; }
+  .cover-actions a { gap: .8rem; font-size: .92rem; font-weight: 590; }
+  .primary-action { padding: .75rem 1.15rem; border-radius: .8rem; background: var(--button-fill); color: var(--button-ink); }
+  .primary-action:hover { background: var(--ink-accent); }
+  .secondary-action { padding-block: .65rem; }
+  .secondary-action:hover, .social-links a:hover { color: var(--ink-accent); text-decoration: underline; text-underline-offset: .25em; }
+  .social-links { flex-wrap: wrap; gap: 1.2rem; margin-top: 1rem; }
+  .social-links a { gap: .42rem; min-height: 2rem; color: var(--muted-foreground); font-size: .82rem; }
+  .instrument { min-width: 0; }
+  .home-index { padding-block: clamp(1.75rem, 3.5vw, 3.25rem) clamp(3rem, 6vw, 6rem); }
+  .home-columns { display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); gap: clamp(1.5rem, 3.4vw, 3.3rem); margin-bottom: 3.75rem; }
+  .activity { padding: clamp(1rem, 2.6vw, 2rem); }
+  .lead-card { margin-bottom: .75rem; }
+  .lead-story { display: grid; gap: 1rem; padding: .65rem .65rem 1.15rem; border-radius: inherit; }
+  .lead-story:focus-visible { outline-offset: -3px; }
+  .lead-story .row-print { width: 100%; height: clamp(8rem, 13vw, 11.5rem); aspect-ratio: auto; }
+  .lead-story > div { padding-inline: .6rem; }
+  .lead-story p { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: baseline; color: var(--muted-foreground); font-size: .75rem; }
+  .lead-story time { font: .72rem ui-monospace, monospace; }
+  .lead-story h3 { margin-top: .4rem; max-width: 28em; font-size: clamp(1.16rem, 1.6vw, 1.48rem); font-weight: 620; line-height: 1.42; }
+  .lead-story h3 :global(svg) { display: inline-block; color: var(--ink-accent); }
+  .lead-story:is(:hover, :focus-visible) h3 { color: var(--ink-accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .cover-actions a :global(svg) { transition: transform 160ms ease-out; }
+    .cover-actions a:is(:hover, :focus-visible) :global(svg) { transform: translateX(2px); }
+  }
+  @media (max-width: 50rem) {
+    .cover-grid { grid-template-columns: 1fr; gap: 1.4rem; padding-block: 1.15rem 1.75rem; }
+    .cover-copy :global([data-magnetic-title]) { width: 100%; margin-block: .15rem .55rem; }
+    h1 { --masthead-size: clamp(4.7rem, 17vw, 6.65rem); }
+    .cover-actions { margin-top: .85rem; }
+    .social-links { margin-top: .55rem; }
+    .instrument { width: 100%; }
+    .home-columns { grid-template-columns: 1fr; gap: 2.5rem; margin-bottom: 2.5rem; }
+  }
+</style>

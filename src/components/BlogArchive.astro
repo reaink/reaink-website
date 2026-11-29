@@ -1,0 +1,131 @@
+---
+import { Search } from "lucide-react";
+import CanvasSurface from "@/components/CanvasSurface.astro";
+import PostList from "@/components/home/PostList.astro";
+import { getCategoryHref, type SerializedPost } from "@/lib/home";
+interface Props {
+  posts: SerializedPost[];
+  categories?: string[];
+  title?: string;
+  kind?: string;
+}
+const { posts, categories, title, kind } = Astro.props;
+const years = new Map<string, SerializedPost[]>();
+for (const post of posts) {
+  const year = post.date?.slice(0, 4) ?? "未注明年份";
+  if (!years.has(year)) years.set(year, []);
+  years.get(year)!.push(post);
+}
+---
+
+<section class="archive" id="article-index" aria-label="文章目录">
+  <CanvasSurface>
+    {title ? <header class="filtered">
+      <a href="/blogs#article-index">← 全部博客</a>
+      <div><h1>{title}</h1><p>{kind} · {posts.length} 篇文章</p></div>
+    </header> : <header class="catalog-heading">
+      <h2>文章目录</h2>
+      {categories && categories.length > 0 && <nav aria-label="按分类浏览">
+        {categories.map(category => <a href={getCategoryHref(category)}>{category}</a>)}
+      </nav>}
+    </header>}
+  </CanvasSurface>
+  <div class:list={["catalog", { compact: posts.length < 4 && years.size < 2 }]}>
+    {(posts.length >= 4 || years.size > 1) && <aside class="directory surface-card">
+      {posts.length >= 4 && <label class="search" hidden>
+        <Search size={16} aria-hidden="true" />
+        <input type="search" placeholder="查找标题或标签" aria-label="查找标题或标签" autocomplete="off" />
+      </label>}
+      {years.size > 1 && <nav class="year-jumps" aria-label="按年份跳转">
+        {[...years].map(([year, entries]) => <a href={`#year-${year}`} data-jump={year}>
+          <span>{year}</span><small>{entries.length} 篇</small>
+        </a>)}
+      </nav>}
+      <p class="matches" role="status"></p>
+    </aside>}
+    <div class="volumes">
+      {[...years].map(([year, entries]) => <section class="year" id={`year-${year}`} data-year={year}>
+        <h2 class="year-label">{year}</h2>
+        <PostList posts={entries} dateFormat="long" />
+      </section>)}
+    </div>
+  </div>
+</section>
+
+<style>
+  .archive { scroll-margin-block-start: 1.4rem; }
+  .catalog-heading, .filtered div { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem 1.5rem; flex-wrap: wrap; }
+  .catalog-heading { padding-bottom: .65rem; }
+  .catalog-heading h2 { font-size: clamp(1.6rem, 2.4vw, 2.2rem); font-weight: 580; letter-spacing: -.035em; }
+  .catalog-heading nav { display: flex; gap: .2rem 1.3rem; align-items: center; flex-wrap: wrap; font-size: .86rem; color: var(--muted-foreground); }
+  .catalog-heading nav a { padding-block: .35rem; }
+  a:hover { color: var(--ink-accent); text-decoration: underline; text-underline-offset: .27em; }
+  .catalog { display: grid; grid-template-columns: minmax(9rem, .24fr) minmax(0, 1fr); gap: clamp(2rem, 5.5vw, 5.5rem); padding-top: 1.3rem; }
+  .catalog.compact { display: block; }
+  .directory { position: sticky; top: 1.25rem; align-self: start; min-width: 0; padding: .8rem; }
+  .search { display: flex; align-items: center; gap: .4rem; padding: .55rem .65rem; border: 1px solid var(--surface-edge); border-radius: .75rem; color: var(--muted-foreground); }
+  .search:focus-within { color: var(--foreground); border-color: var(--ink-accent); }
+  .search :global(svg) { flex: none; }
+  .search input { min-width: 0; width: 100%; font-size: .86rem; }
+  .search input:focus-visible { outline-offset: 2px; }
+  .year-jumps { margin-top: .8rem; }
+  .year-jumps a { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .55rem .45rem; color: var(--foreground); font-variant-numeric: tabular-nums; border-radius: .55rem; }
+  .year-jumps a:hover, .year-jumps a:focus-visible { background: color-mix(in srgb, var(--ink-accent) 8%, var(--surface)); }
+  .year-jumps a span { font-size: 1.02rem; font-weight: 560; }
+  .year-jumps small, .matches { color: var(--muted-foreground); font-size: .76rem; }
+  .matches:not(:empty) { margin-top: .7rem; }
+  .year { scroll-margin-block-start: 1rem; }
+  .year + .year { margin-top: clamp(2rem, 4vw, 3.5rem); }
+  .year-label { padding: 0 0 .7rem; font: 500 clamp(1.7rem, 3vw, 2.65rem)/1 var(--font-editorial); letter-spacing: -.045em; }
+  .search[hidden], .year-jumps [hidden], .year[hidden] { display: none; }
+  .filtered { padding-bottom: 1.3rem; }
+  .filtered p, .filtered > a { font-size: .84rem; color: var(--muted-foreground); }
+  .filtered > a { display: inline-block; margin-bottom: 1.75rem; }
+  .filtered h1 { font: 550 clamp(2.6rem, 5vw, 4.8rem)/1.1 var(--font-editorial); overflow-wrap: anywhere; }
+  @media (max-width: 44rem) {
+    .catalog { grid-template-columns: 1fr; gap: 1.1rem; padding-top: .8rem; }
+    .catalog-heading nav { gap: .1rem 1rem; }
+    .directory { position: static; }
+    .year-jumps { display: flex; flex-wrap: wrap; gap: .25rem .65rem; margin-top: .35rem; }
+    .year-jumps a { padding: .35rem .25rem; }
+    .year-jumps a span { font-size: .85rem; }
+    .year-jumps small { font-size: .72rem; }
+  }
+</style>
+
+<script>
+  for (const archive of document.querySelectorAll<HTMLElement>(".archive[id]")) {
+    const label = archive.querySelector<HTMLLabelElement>(".search");
+    const input = label?.querySelector("input");
+    if (!label || !input) continue;
+    const normalize = (value: string) => value.normalize("NFKC").toLowerCase();
+    const groups = [...archive.querySelectorAll<HTMLElement>("[data-year]")].map(section => ({
+      section,
+      jump: archive.querySelector<HTMLAnchorElement>(`[data-jump="${section.dataset.year}"]`),
+      rows: [...section.querySelectorAll<HTMLLIElement>(".post-list > li")].map(row => ({
+        row,
+        keywords: normalize(row.dataset.keywords ?? ""),
+      })),
+    }));
+    const status = archive.querySelector<HTMLElement>(".matches")!;
+    input.addEventListener("input", () => {
+      const words = normalize(input.value).trim().split(/\s+/).filter(Boolean);
+      let matches = 0;
+      for (const { section, jump, rows } of groups) {
+        let count = 0;
+        for (const { row, keywords } of rows) {
+          row.hidden = !words.every(word => keywords.includes(word));
+          if (!row.hidden) count++;
+        }
+        section.hidden = count === 0;
+        if (jump) {
+          jump.hidden = count === 0;
+          jump.querySelector("small")!.textContent = `${count} 篇`;
+        }
+        matches += count;
+      }
+      status.textContent = words.length ? (matches ? `找到 ${matches} 篇文章` : "没有匹配的文章，试试其他标题或标签。") : "";
+    });
+    label.hidden = false;
+  }
+</script>

@@ -1,0 +1,299 @@
+---
+import { ArrowLeft, ArrowRight, ArrowUpRight, Expand, FileText, GitFork, Star } from "lucide-react";
+import ArticleGallery from "@/components/blog/ArticleGallery.astro";
+import { projectArtwork, articleArtwork } from "@/lib/artwork";
+import type { HomeProject, SerializedPost } from "@/lib/home";
+
+interface Props { projects: HomeProject[]; posts: SerializedPost[] }
+const { projects, posts } = Astro.props;
+const first = projects.length || !posts.length ? 0 : 1;
+const count = first === 0 ? projects.length : posts.length;
+const logos = projects.map(({ logo }) => logo && URL.parse(logo, Astro.url)?.origin === Astro.url.origin ? logo : undefined);
+const projectArt = projects.map(item => projectArtwork(item.repository));
+const postArt = posts.map(post => articleArtwork(post.id));
+const initialArt = first === 1 ? postArt[0] : projectArt[0];
+const pad = (n: number) => String(n).padStart(2, "0");
+---
+
+<section class="archive-browser" aria-label="精选作品与文章">
+  <div class="browser-page surface-card">
+      <div class="poster">
+        <div class="artwork" data-three-stage>
+          <div class="art-source" data-art-source>
+            {initialArt && <img src={initialArt.src} alt={initialArt.alt} width="1180" height="787" fetchpriority="high" draggable="false" />}
+            <span class="counter" aria-label="当前条目">{pad(count ? 1 : 0)} / {pad(count)}</span>
+          </div>
+        </div>
+        <div class="pages" aria-live="polite" aria-atomic="true">
+          {projects.map((item, i) => (
+            <article data-channel="0" data-art={projectArt[i]?.src} data-alt={projectArt[i]?.alt} hidden={first !== 0 || i !== 0}>
+              <div class="item-heading">
+                <span class="project-mark" aria-hidden="true">
+                  {logos[i]
+                    ? <img src={logos[i]} alt="" width="62" height="62" />
+                    : item.initial}
+                </span>
+                <p class="origin">{item.repository}</p>
+              </div>
+              <h2><a href={item.url} target="_blank" rel="noopener noreferrer">{item.name}<ArrowUpRight size={18} aria-hidden="true" /></a></h2>
+              <p class="summary">{item.desc}</p>
+              <div class="facts">
+                <span>{item.tags.join(" · ")}</span>
+                <span aria-label={`${item.stars} stars`}><Star size={14} aria-hidden="true" />{item.stars}</span>
+                <span aria-label={`${item.forks} forks`}><GitFork size={14} aria-hidden="true" />{item.forks}</span>
+              </div>
+            </article>
+          ))}
+          {posts.map((post, i) => (
+            <article data-channel="1" data-art={postArt[i]?.src} data-alt={postArt[i]?.alt} hidden={first !== 1 || i !== 0}>
+              <p class="origin article-category"><FileText size={16} aria-hidden="true" />{post.categories.join(" · ") || "博客文章"}</p>
+              <h2 class="post-title"><a href={`/blogs/${post.id}`}>{post.title}<ArrowUpRight size={18} aria-hidden="true" /></a></h2>
+              {post.tags.length > 0 && <p class="summary">{post.tags.map(tag => `#${tag}`).join("　")}</p>}
+              <div class="facts">
+                {post.date && <time datetime={post.date}>{post.date.slice(0, 10)}</time>}
+                <span>{post.readingMinutes} 分钟阅读</span>
+                {postArt[i] && <a class="gallery-link" href={postArt[i].src} data-article-cover
+                  data-image-title={post.title} data-image-alt={postArt[i].alt} data-article-href={`/blogs/${post.id}`}>
+                  <Expand size={14} aria-hidden="true" /> 看大图
+                </a>}
+              </div>
+            </article>
+          ))}
+          {!count && <p class="summary">暂无条目</p>}
+        </div>
+      </div>
+    <div class="transport">
+      <div role="group" aria-label="选择内容" class="channels">
+        {["开源项目", "博客文章"].map((label, i) => (
+          <button type="button" data-feed={i} aria-pressed={i === first}>{label}</button>
+        ))}
+      </div>
+      <div role="group" aria-label="翻页" class="stepper">
+        <button type="button" data-step="-1" aria-label="上一条"><ArrowLeft size={17} /></button>
+        <button type="button" data-step="1" aria-label="下一条"><ArrowRight size={17} /></button>
+      </div>
+      <noscript><a href="/blogs">全部博客 →</a></noscript>
+    </div>
+  </div>
+</section>
+<ArticleGallery scope=".archive-browser" />
+
+<style>
+  .archive-browser {
+    min-width: 0; container-type: inline-size; text-align: left;
+    --control-bed: color-mix(in srgb, var(--foreground) 7%, var(--surface));
+    --control-hover: color-mix(in srgb, var(--ink-accent) 12%, var(--surface));
+    --control-inset: clamp(.85rem, 3cqi, 1.45rem);
+  }
+  .browser-page {
+    isolation: isolate; overflow: hidden; color: var(--foreground); border-radius: var(--radius-feature);
+  }
+  :global(.dark) .archive-browser { --control-bed: color-mix(in srgb, #080e18 33%, var(--surface)); }
+  .poster {
+    display: grid; position: relative; isolation: isolate; align-items: end;
+    min-height: clamp(20rem, 58cqi, 28rem); overflow: hidden;
+    color: #fffdfa; background: #172a42; touch-action: pan-y pinch-zoom;
+  }
+  .artwork { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
+  .art-source { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+  .artwork :global(img) {
+    position: absolute; inset-inline: 0; top: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 45%;
+  }
+  .poster::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(0deg, #0a1424ed, #0a1424b3 28%, #0a142412 67%, transparent 82%),
+      linear-gradient(55deg, #0b142775, transparent 62%);
+  }
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+      .artwork:not([data-three-active]) :global(img) {
+        top: -10px; height: calc(100% + 20px);
+        animation: shift-impression linear both;
+        animation-range: 0px 400px;
+      }
+      .poster .artwork:not([data-three-active]) :global(img) { animation-timeline: scroll(root); }
+    }
+  }
+  @keyframes shift-impression { from { translate: 0 -10px; } to { translate: 0 10px; } }
+  .pages { position: relative; width: 100%; min-width: 0; padding: clamp(1.2rem, 4cqi, 2.25rem); pointer-events: none; }
+  .pages :is(a, p, .facts) { pointer-events: auto; }
+  @media (prefers-reduced-motion: no-preference) {
+    .poster[data-turned] article:not([hidden]) { animation: print-caption .22s ease-out; }
+    @keyframes print-caption { from { opacity: .65; transform: translateY(3px); } }
+  }
+  .poster:not(:has(.artwork img))::before { background: none; }
+  .poster:not(:has(.artwork img)) { color: #f9f6ef; background: #203954; }
+  .poster:not(:has(.artwork img)) .pages { align-self: center; }
+  article { overflow-wrap: anywhere; }
+  .item-heading, .article-category, .facts, .facts span, .channels, .stepper, .transport { display: flex; align-items: center; }
+  .item-heading, .article-category { gap: .6rem; }
+  .project-mark { flex: 0 0 auto; display: grid; place-items: center; width: 29px; height: 29px; color: #243247; background: #f4f6fb; border-radius: 8px; }
+  .project-mark img { width: 82%; height: 82%; object-fit: contain; }
+  .origin, .facts, .counter { font: 500 .77rem/1.45 var(--font-sans); font-variant-numeric: tabular-nums; }
+  .origin, .facts { color: #f1f1eb; }
+  .origin { font-weight: 600; text-shadow: 0 1px 4px #071120; }
+  h2 { margin: .45rem 0 .55rem; font-size: clamp(2.65rem, 8.75cqi, 4.55rem); font-weight: 650; line-height: .97; letter-spacing: -.055em; text-shadow: 0 1px 8px #09142245; }
+  h2 a :global(svg) { display: inline-block; margin-inline-start: .2em; width: .44em; height: .44em; vertical-align: .48em; }
+  .post-title { max-width: 16em; font: 620 clamp(1.8rem, 5.4cqi, 2.65rem)/1.2 var(--font-sans); letter-spacing: -.035em; text-wrap: balance; }
+  .summary { max-width: 42em; font-size: clamp(.85rem, 2.15cqi, .96rem); line-height: 1.6; text-wrap: pretty; }
+  .facts { flex-wrap: wrap; gap: .2rem .85rem; margin-top: .7rem; }
+  .facts span { gap: .23rem; }
+  .gallery-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding-inline: .8rem; border-radius: 999px; color: white; background: #182438bc; box-shadow: inset 0 0 0 1px #ffffff42; }
+  .transport { gap: .55rem; padding: .75rem var(--control-inset); min-height: 64px; }
+  .channels { gap: 2px; padding: 3px; background: var(--control-bed); border-radius: 999px; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  .channels button { min-height: 36px; padding-inline: clamp(.65rem, 2.6cqi, 1.15rem); color: var(--muted-foreground); border-radius: inherit; font-size: .84rem; font-weight: 580; }
+  .channels button[aria-pressed="true"] { background: var(--surface); color: var(--ink-accent); box-shadow: var(--shadow-rest); font-weight: 700; }
+  .counter { position: absolute; top: 1rem; right: 1rem; color: #fff; background: #132032ce; padding: .28rem .65rem; border-radius: 999px; white-space: nowrap; letter-spacing: .04em; }
+  .stepper { margin-inline-start: auto; gap: .38rem; }
+  .stepper button { display: grid; width: 38px; height: 38px; place-items: center; color: var(--foreground); border: 1px solid var(--surface-edge); border-radius: 50%; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--ink-accent); outline-offset: 2px; }
+  .poster a:focus-visible { outline-color: currentColor; outline-offset: 3px; }
+  @media (hover: hover) and (pointer: fine) {
+    .channels button:not([aria-pressed="true"]):hover, .stepper button:not(:disabled):hover { background: var(--control-hover); color: var(--ink-accent); }
+    .gallery-link:hover { background: white; color: #172334; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    h2 a :global(svg), .stepper button, .gallery-link { transition: transform 170ms ease, background-color 170ms, color 170ms; }
+    @media (hover: hover) and (pointer: fine) {
+      h2 a:hover :global(svg) { transform: translate(2px, -2px); }
+    }
+    .stepper button:not(:disabled):active, .gallery-link:active { transform: scale(.94); }
+  }
+  .channels button:not(:disabled):active, .stepper button:not(:disabled):active { background: var(--control-hover); color: var(--ink-accent); }
+  @media (pointer: coarse) {
+    .channels button, .gallery-link { min-height: 44px; }
+    .stepper button { width: 44px; height: 44px; }
+  }
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] { outline: 2px solid Highlight; }
+  }
+  .archive-browser:not([data-ready]) :is(.channels, .stepper, .counter) { display: none; }
+  noscript a { font-size: .82rem; color: var(--ink-accent); }
+  @container (max-width: 460px) {
+    .poster { min-height: clamp(20.5rem, 97cqi, 24rem); }
+    .poster::before { background: linear-gradient(0deg, #091522fa, #091522bb 34%, #09152228 67%, transparent 83%); }
+    .pages { padding: 1.1rem 1.15rem; }
+    .transport { padding-block: .6rem; }
+  }
+</style>
+
+<script>
+  for (const browser of document.querySelectorAll<HTMLElement>(".archive-browser")) {
+    const page = browser.querySelector<HTMLElement>(".browser-page")!;
+    const poster = page.querySelector<HTMLElement>(".poster")!;
+    const tabs = [...page.querySelectorAll<HTMLButtonElement>("[data-feed]")];
+    const slides = [...page.querySelectorAll<HTMLElement>("article[data-channel]")];
+    const entries = tabs.map((tab) => slides.filter((slide) => slide.dataset.channel === tab.dataset.feed));
+    const remembered = entries.map((group) => slides.indexOf(group[0]));
+    const controls = [...page.querySelectorAll<HTMLButtonElement>("[data-step]")];
+    const counter = page.querySelector<HTMLElement>(".counter")!;
+    const stage = poster.querySelector<HTMLElement>("[data-three-stage]")!;
+    const source = stage.querySelector<HTMLElement>("[data-art-source]")!;
+    const initialImage = source.querySelector("img");
+    if (initialImage?.complete && !initialImage.naturalWidth) initialImage.remove();
+    else initialImage?.addEventListener("error", () => initialImage.remove(), { once: true });
+    let requested = 0, sequence = 0;
+    let visible = slides[0];
+    const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
+    let nearby = false, importing = false;
+    function enhance() {
+      if (!nearby || !motion.matches || importing || !source.querySelector("img") ||
+        typeof WebGL2RenderingContext === "undefined" || !("texElementSubImage2D" in WebGL2RenderingContext.prototype) ||
+        !("requestPaint" in HTMLCanvasElement.prototype)) return;
+      importing = true;
+      import("@/lib/three-poster").then(({ mountPoster }) => {
+        if (!nearby || !motion.matches || !source.querySelector("img")) { importing = false; return; }
+        viewport?.disconnect();
+        motion.removeEventListener("change", enhance);
+        mountPoster(stage, source);
+      }).catch(() => { /* Keep the live HTML edition when the optional renderer fails. */ });
+    }
+    const viewport = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(([entry]) => {
+      nearby = entry.isIntersecting;
+      enhance();
+    }, { rootMargin: "160px" });
+    viewport?.observe(stage);
+    motion.addEventListener("change", enhance);
+    const select = async (index: number, direction: number) => {
+      const active = slides[index];
+      if (!active || index === requested) return;
+      const request = ++sequence;
+      requested = index;
+      const channel = Number(active.dataset.channel);
+      remembered[channel] = index;
+      if (active === visible) {
+        stage.removeAttribute("aria-busy");
+        return;
+      }
+      const src = active.dataset.art;
+      const current = source.querySelector("img");
+      let image = current;
+      if (src && image?.getAttribute("src") !== src) {
+        stage.setAttribute("aria-busy", "true");
+        image = new Image(1180, 787);
+        image.draggable = false;
+        image.alt = active.dataset.alt || "";
+        image.src = src;
+        try { await image.decode(); } catch { image = null; }
+      }
+      if (request !== sequence) return;
+      stage.removeAttribute("aria-busy");
+      const refocus = visible.contains(document.activeElement);
+      if (!src || !image) current?.remove();
+      else if (image !== current) {
+        if (current?.parentElement === source) current.replaceWith(image);
+        else source.prepend(image);
+        if (source.parentElement === stage && motion.matches) {
+          image.animate([
+            { opacity: 0.55, transform: `translateX(${direction}%) scale(1.035)` },
+            { opacity: 1, transform: "none" },
+          ], { duration: 240, easing: "ease-out" });
+        }
+      }
+      visible.hidden = true;
+      active.hidden = false;
+      visible = active;
+      poster.dataset.turned = "";
+      tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === channel)));
+      const group = entries[channel];
+      counter.textContent = [group.indexOf(active) + 1, group.length].map(n => String(n).padStart(2, "0")).join(" / ");
+      stage.dispatchEvent(new CustomEvent("poster:change", { detail: { direction } }));
+      enhance();
+      if (refocus) active.querySelector("a")?.focus({ preventScroll: true });
+    };
+    function step(direction: number) {
+      if (slides.length > 1) void select((requested + direction + slides.length) % slides.length, direction);
+    }
+    tabs.forEach((tab, i) => {
+      tab.disabled = !entries[i].length;
+      tab.addEventListener("click", () => select(remembered[i], remembered[i] < requested ? -1 : 1));
+    });
+    controls.forEach(button => {
+      button.disabled = slides.length < 2;
+      button.addEventListener("click", () => step(Number(button.dataset.step)));
+    });
+    let touch: { id: number; x: number; y: number } | undefined;
+    poster.addEventListener("pointerdown", event => {
+      if (event.pointerType !== "touch" || !event.isPrimary || (event.target as Element).closest("a,button")) return;
+      touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    });
+    poster.addEventListener("pointercancel", () => { touch = undefined; });
+    poster.addEventListener("pointerup", event => {
+      if (!touch || event.pointerId !== touch.id) return;
+      const dx = event.clientX - touch.x, dy = event.clientY - touch.y;
+      touch = undefined;
+      if (Math.abs(dx) >= 42 && Math.abs(dx) > 1.5 * Math.abs(dy) && !getSelection()?.toString())
+        step(dx < 0 ? 1 : -1);
+    });
+    page.addEventListener("keydown", event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      step(event.key === "ArrowLeft" ? -1 : 1);
+    });
+    browser.dataset.ready = "";
+  }
+</script>

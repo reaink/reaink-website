@@ -1,0 +1,198 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+type Props = HTMLAttributes<"div"> & { blocks?: boolean };
+const { blocks, ...attributes } = Astro.props;
+---
+
+{blocks ? (
+  <div {...attributes} data-canvas-blocks><slot /></div>
+) : (
+  <div {...attributes} data-canvas-surface><div class="surface-content"><slot /></div></div>
+)}
+
+<style is:global>
+  [data-canvas-surface] { display: block; min-width: 0; }
+  [data-canvas-surface] .surface-content { display: flow-root; box-sizing: border-box; width: 100%; }
+  [data-canvas-blocks] .surface-content { margin-trim: block; }
+  [data-canvas-surface] > canvas { display: block; width: 100%; }
+  [data-magnetic-ink] [data-ink-letter] {
+    display: inline-block; color: inherit; font: inherit; letter-spacing: inherit;
+    transform-origin: 50% 70%;
+  }
+  @media (prefers-reduced-motion: reduce), (forced-colors: active), print {
+    [data-magnetic-ink] [data-ink-letter] { transform: none !important; }
+  }
+  [data-row-preview] .row-print {
+    display: block; aspect-ratio: 4 / 3; overflow: hidden;
+    border-radius: .65rem; background: var(--muted);
+  }
+  [data-row-preview] .row-print img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  [data-row-preview] a:active .row-print, [data-row-preview] a:focus-visible .row-print {
+    outline: 2px solid var(--ink-accent); outline-offset: 2px;
+  }
+  [data-ink-target] {
+    text-decoration: underline solid transparent 1px;
+    text-underline-offset: .16em;
+    text-decoration-skip-ink: none;
+  }
+  a:is(:focus-visible, :active) [data-ink-target] { text-decoration-color: var(--ink-accent); }
+  @media (hover: hover) and (pointer: fine) {
+    a:hover [data-ink-target] { text-decoration-color: var(--ink-accent); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-ink-target] { transition: text-decoration-color 150ms ease-out; }
+  }
+  @media (min-width: 48rem) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    [data-row-preview]:not([data-painted]) .row-print img { transition: transform 170ms ease-out; }
+    [data-row-preview]:not([data-painted]):is(:hover, :focus-within) .row-print img { transform: scale(1.1); }
+  }
+  [data-ink-fallback] .surface-content {
+    mask-image: radial-gradient(circle, #000 var(--ink-dot), rgb(0 0 0 / var(--ink-floor)) calc(var(--ink-dot) + 1px));
+    mask-size: 8px 8px;
+  }
+</style>
+
+<script>
+  import { watchInkTransition } from "@/lib/canvas-ink-transition";
+  import { watchMagneticTitle } from "@/lib/canvas-magnetic-title";
+  import { watchRowPreview } from "@/lib/canvas-row-preview";
+
+  const plainMode = matchMedia("(forced-colors: active), print");
+
+  function containsExternalMedia(content: HTMLElement) {
+    const embeds = "canvas, iframe, video, object, embed";
+    if (content.matches(embeds) || content.querySelector(embeds)) return true;
+    const images = content instanceof HTMLImageElement ? [content] : content.querySelectorAll("img");
+    return [...images].some((image) => {
+      const url = URL.parse(image.currentSrc || image.src, document.baseURI);
+      return !url || (url.protocol !== "data:" && url.origin !== location.origin);
+    });
+  }
+
+  function prepareBlocks(root: HTMLElement) {
+    // Read sibling-dependent prose margins before changing any Markdown ancestry.
+    const blocks = [...root.children].filter((el): el is HTMLElement =>
+      el instanceof HTMLElement && ["block", "table"].includes(getComputedStyle(el).display)
+    ).map((block) => {
+      const style = getComputedStyle(block);
+      return { block, before: style.marginBlockStart, after: style.marginBlockEnd };
+    });
+    for (const { block, before, after } of blocks) {
+      if (containsExternalMedia(block)) {
+        block.style.marginBlock = `${before} ${after}`;
+        continue;
+      }
+      const host = document.createElement("div");
+      const content = document.createElement("div");
+      host.dataset.canvasSurface = "";
+      host.style.marginBlock = `${before} ${after}`;
+      content.className = "surface-content";
+      block.style.marginBlock = "0";
+      block.before(host);
+      host.append(content);
+      content.moveBefore(block, null);
+    }
+  }
+
+  function watchSurface(host: HTMLElement) {
+    const content = host.querySelector<HTMLElement>(":scope > .surface-content")!;
+    if (content.querySelector("[data-canvas-surface]")) return;
+    let canvas: HTMLCanvasElement | null = null;
+    let cssWidth = 0, cssHeight = 0, deadline = 0;
+    let nearby = false, failed = false, printing = false;
+    let repaint: (() => void) | undefined;
+    watchMagneticTitle(host, content, () => repaint?.());
+    const rowPreview = host.hasAttribute("data-row-preview") && watchRowPreview(content, () => repaint?.());
+    const turn = watchInkTransition(host, content, () => repaint?.());
+
+    function restore() {
+      if (!canvas) return;
+      clearTimeout(deadline);
+      turn?.useDOM();
+      host.moveBefore(content, canvas);
+      content.removeAttribute("drawable");
+      delete host.dataset.painted;
+      canvas.remove();
+      canvas.width = canvas.height = 1;
+      canvas = null;
+      repaint = undefined;
+    }
+
+    function update() {
+      const width = Math.round(cssWidth * devicePixelRatio);
+      const height = Math.round(cssHeight * devicePixelRatio);
+      // Keep long articles in document flow and bound the bitmap allocation per surface.
+      // Moving a focused canvas descendant can scroll an offscreen control back into view.
+      const preserveFocus = canvas && content.contains(document.activeElement);
+      if ((!nearby && !preserveFocus) || failed || printing || plainMode.matches || !width || !height ||
+        width > 4096 || height > 4096 || width * height > 4_194_304) {
+        restore();
+        return;
+      }
+      if (!canvas) {
+        if (containsExternalMedia(content)) return;
+        const layer = document.createElement("canvas");
+        const ctx = layer.getContext("2d");
+        if (!ctx || !("drawElementImage" in ctx) || typeof ctx.drawElementImage !== "function" ||
+          !("requestPaint" in layer) || typeof layer.requestPaint !== "function") return;
+        const draw = ctx.drawElementImage.bind(ctx);
+        const request = layer.requestPaint.bind(layer);
+        repaint = request;
+        canvas = layer;
+        layer.setAttribute("content", "drawable");
+        content.setAttribute("drawable", "");
+        layer.addEventListener("paint", () => {
+          if (canvas !== layer) return;
+          if (containsExternalMedia(content)) { restore(); return; }
+          try {
+            ctx.clearRect(0, 0, layer.width, layer.height);
+            draw(content, 0, 0, layer.width, layer.height);
+            if (nearby && rowPreview) rowPreview(ctx, layer);
+            if (nearby) turn?.paint(ctx, layer);
+            if (!host.hasAttribute("data-painted")) {
+              clearTimeout(deadline);
+              host.dataset.painted = "";
+            }
+          } catch {
+            failed = true;
+            restore();
+          }
+        });
+        layer.addEventListener("contextlost", () => {
+          if (canvas === layer) { failed = true; restore(); }
+        }, { once: true });
+        host.insertBefore(layer, content);
+        layer.moveBefore(content, null);
+        deadline = window.setTimeout(() => { failed = true; restore(); }, 450);
+        request();
+      }
+      canvas.style.height = cssHeight + "px";
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
+
+    new ResizeObserver(([entry]) => {
+      cssWidth = entry.contentRect.width;
+      cssHeight = entry.contentRect.height;
+      update();
+    }).observe(content, { box: "device-pixel-content-box" });
+    new IntersectionObserver(([entry]) => {
+      nearby = entry.isIntersecting;
+      update();
+    }, { rootMargin: "180px 0px" }).observe(host);
+    plainMode.addEventListener("change", update);
+    addEventListener("beforeprint", () => { printing = true; restore(); });
+    addEventListener("afterprint", () => { printing = false; update(); });
+  }
+
+  if ("content" in HTMLCanvasElement.prototype && "drawElementImage" in CanvasRenderingContext2D.prototype && "moveBefore" in Element.prototype) {
+    document.querySelectorAll<HTMLElement>("[data-canvas-blocks]").forEach(prepareBlocks);
+    document.querySelectorAll<HTMLElement>("[data-canvas-surface]").forEach(watchSurface);
+  } else {
+    document.querySelectorAll<HTMLElement>("[data-magnetic-title] > .surface-content")
+      .forEach((content) => watchMagneticTitle(content.parentElement!, content));
+    document.querySelectorAll<HTMLElement>("[data-page-turn] > .surface-content")
+      .forEach((content) => watchInkTransition(content.parentElement!, content));
+  }
+</script>

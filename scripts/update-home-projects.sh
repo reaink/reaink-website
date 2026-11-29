@@ -153,14 +153,21 @@ const repositories = await Promise.all(
   selectedRepositories.map((repository) => fetchJson(`https://api.github.com/repos/${repository}`))
 );
 
-const logos = await Promise.all(
-  repositories.map((repository) => fetchProjectLogo(repository.homepage).catch(() => ''))
+const localLogos = new Map(
+  (homeData.projects ?? []).filter((project) => project.logo?.startsWith('/project-logos/'))
+    .map((project) => [project.repository.toLowerCase(), project.logo])
 );
+const logos = await Promise.all(repositories.map((repository, index) =>
+  localLogos.get(selectedRepositories[index].toLowerCase())
+    ?? localLogos.get(repository.full_name.toLowerCase())
+    ?? fetchProjectLogo(repository.homepage).catch(() => '')
+));
 
+const keyTaoApp = homeData.projects?.find((project) => project.repository === 'xkinput/keytao-app');
 homeData.projects = repositories.map((repository, index) => ({
   repository: repository.full_name,
   name: repository.name,
-  desc: repository.description ?? 'No description provided.',
+  desc: (repository.full_name === keyTaoApp?.repository ? keyTaoApp.desc : repository.description) ?? 'No description provided.',
   tags: Array.from(new Set([repository.language, ...(repository.topics ?? [])].filter(Boolean))).slice(0, 3),
   stars: formatCount(repository.stargazers_count),
   forks: formatCount(repository.forks_count),

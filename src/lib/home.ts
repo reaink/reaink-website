@@ -3,7 +3,6 @@ import type { IconName } from '@/lib/icons';
 
 export interface HomeSection {
   title: string;
-  icon: IconName;
   href?: string;
   linkLabel?: string;
   external?: boolean;
@@ -39,41 +38,18 @@ export interface HomeSocialConfig {
   twitterUsername: string;
 }
 
-export interface HomeCategoryRule {
-  match: string;
-  icon: IconName;
-  iconClass: string;
-}
-
-export interface HomeHeroFact {
-  icon: IconName;
-  label: string;
-}
-
-export interface HomeHeroStat {
-  source: 'postCount' | 'projectCount' | 'custom';
-  label: string;
-  value?: string;
-}
-
 export interface HomeHeroAction {
   label: string;
   href: string;
-  variant: 'primary' | 'secondary';
   external?: boolean;
   icon?: IconName;
 }
 
 export interface HomeHero {
-  availability: {
-    label: string;
-    icon: IconName;
-  };
-  titlePrefix: string;
-  titleHighlight: string;
-  description: string[];
-  facts: HomeHeroFact[];
-  stats: HomeHeroStat[];
+  name: string;
+  location: string;
+  intro: string;
+  now: string;
   actions: HomeHeroAction[];
 }
 
@@ -90,14 +66,12 @@ export interface HomeData {
   brand: HomeBrand;
   hero: HomeHero;
   sections: {
-    featuredProjects: HomeSection;
     projects: HomeSection;
     posts: HomeSection;
   };
   github: HomeGitHubConfig;
   social: HomeSocialConfig;
   projects: HomeProject[];
-  postCategoryIcons: HomeCategoryRule[];
 }
 
 export interface SerializedPost {
@@ -124,28 +98,6 @@ export function serializePosts<T extends { id: string; data: { title: string; da
     tags: post.data.tags,
     readingMinutes: readingTime(post.body ?? ''),
   }));
-}
-
-export function resolveHeroStatValue(stat: HomeHeroStat, counts: { postCount: number; projectCount: number }) {
-  if (stat.source === 'postCount') {
-    return String(counts.postCount);
-  }
-
-  if (stat.source === 'projectCount') {
-    return String(counts.projectCount);
-  }
-
-  return stat.value ?? '';
-}
-
-export function getPostCategoryVisual(categories: string[]) {
-  const matchedRule = homeData.postCategoryIcons.find((rule) => categories.some((category) => category.includes(rule.match)));
-
-  return matchedRule ?? {
-    match: 'default',
-    icon: 'fileText' as const,
-    iconClass: 'bg-slate-100 text-slate-600',
-  };
 }
 
 export function getTagHref(tag: string) {

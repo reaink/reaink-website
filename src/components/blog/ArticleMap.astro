@@ -1,0 +1,170 @@
+---
+interface Props { sections: { slug: string; text: string }[] }
+const { sections } = Astro.props;
+---
+
+<article-map hidden>
+  <div class="map-caption"><strong>正文缩览</strong><span data-percent aria-hidden="true">0%</span></div>
+  <div class="track" role="slider" tabindex="0" aria-label="阅读位置" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <canvas aria-hidden="true"></canvas><span class="viewport" aria-hidden="true"></span>
+  </div>
+  <select aria-label="跳转到章节">
+    <option value="">跳转到章节</option>
+    {sections.map(({ slug, text }) => <option value={slug}>{text}</option>)}
+  </select>
+</article-map>
+
+<style>
+  article-map { position: sticky; top: 1.25rem; grid-area: map; align-self: start; min-width: 0; display: block; }
+  article-map[hidden], select { display: none; }
+  .map-caption { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; margin-bottom: .6rem; white-space: nowrap; color: var(--muted-foreground); font-size: .72rem; }
+  .map-caption strong { color: var(--foreground); font-weight: 630; }
+  [data-percent] { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .track { position: relative; height: clamp(10rem, 42vh, 22rem); border: 1px solid var(--border); background: var(--background); overflow: hidden; border-radius: .25rem; cursor: ns-resize; touch-action: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .viewport { position: absolute; inset-inline: 0; top: 0; border: 1px solid var(--ink-accent); border-left-width: 3px; background: color-mix(in srgb, var(--ink-accent) 12%, transparent); pointer-events: none; }
+  @media (max-width: 48rem) {
+    article-map { z-index: 2; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block: -.25rem 1.15rem; padding: .45rem .15rem; border-block: 1px solid var(--border); background: var(--background); }
+    .track { display: none; }
+    .map-caption { margin: 0; }
+    .map-caption strong { display: none; }
+    .map-caption::before { content: "阅读进度"; }
+    select { display: block; min-width: 0; max-width: 67%; padding: .15rem 0; font-size: .8rem; font-weight: 550; color: var(--ink-accent); background: var(--background); }
+  }
+  @media print { article-map { display: none; } }
+</style>
+
+<script>
+  const map = document.querySelector<HTMLElement>("article-map");
+  if (map) {
+    const body = document.getElementById("article-text")!;
+    const canvas = map.querySelector("canvas")!;
+    const track = map.querySelector<HTMLElement>(".track")!;
+    const marker = map.querySelector<HTMLElement>(".viewport")!;
+    const percent = map.querySelector<HTMLElement>("[data-percent]")!;
+    const menu = map.querySelector("select")!;
+    const sections = [...document.querySelectorAll<HTMLAnchorElement>(".toc-nav a")].map((link) => ({
+      link, heading: document.getElementById(decodeURIComponent(link.hash.slice(1)))!, offset: 0,
+    })).filter(({ heading }) => heading);
+    const ctx = canvas.getContext("2d");
+    let height = 1, scaleX = 1, scaleY = 1, inset = 0, layoutFrame = 0, scrollFrame = 0;
+    let active: (typeof sections)[number] | undefined;
+    const clamp = (n: number, max: number) => Math.min(Math.max(0, n), max);
+
+    function copyPixels(host: Element, bodyTop: number) {
+      const layer = host.querySelector<HTMLCanvasElement>(":scope > canvas");
+      if (!ctx || !track.clientWidth || !layer || !host.hasAttribute("data-painted")) return false;
+      const box = layer.getBoundingClientRect();
+      const top = (box.top - bodyTop) * scaleY;
+      ctx.clearRect(inset, top, box.width * scaleX, box.height * scaleY);
+      ctx.drawImage(layer, inset, top, box.width * scaleX, box.height * scaleY);
+      return true;
+    }
+
+    function drawMap() {
+      layoutFrame = 0;
+      const box = body.getBoundingClientRect();
+      height = Math.max(1, box.height);
+      for (const item of sections) item.offset = item.heading.getBoundingClientRect().top - box.top;
+      if (ctx && track.clientWidth && track.clientHeight) {
+        const pixelRatio = Math.min(devicePixelRatio, 2);
+        canvas.width = Math.round(track.clientWidth * pixelRatio);
+        canvas.height = Math.round(track.clientHeight * pixelRatio);
+        scaleY = canvas.height / height;
+        scaleX = Math.min(scaleY, (canvas.width - 4) / Math.max(1, box.width));
+        inset = (canvas.width - box.width * scaleX) / 2;
+        const colors = getComputedStyle(map!);
+        for (const host of body.children) {
+          if (copyPixels(host, box.top)) continue;
+          const content = host.querySelector(":scope > .surface-content > :first-child, :scope > canvas > .surface-content > :first-child") || host;
+          const block = content.getBoundingClientRect();
+          ctx.fillStyle = colors.getPropertyValue(content.matches("h1,h2,h3,h4,pre") ? "--muted-foreground" : "--border").trim();
+          if (content.matches("p,blockquote,h1,h2,h3,h4,ol,ul,li")) {
+            const range = document.createRange();
+            const text = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+            while (text.nextNode()) {
+              if (!text.currentNode.textContent?.trim()) continue;
+              range.selectNodeContents(text.currentNode);
+              for (const line of range.getClientRects()) {
+                ctx.fillRect(inset + (line.x - box.x) * scaleX, (line.y - box.y) * scaleY, line.width * scaleX, Math.max(1, line.height * scaleY * .65));
+              }
+            }
+          } else {
+            ctx.fillRect(inset, (block.top - box.top) * scaleY, block.width * scaleX, Math.max(1, block.height * scaleY));
+          }
+        }
+      }
+      syncPosition();
+    }
+
+    function syncPosition() {
+      scrollFrame = 0;
+      const top = -body.getBoundingClientRect().top;
+      const progress = Math.round(100 * clamp(height > innerHeight ? top / (height - innerHeight) : (top + innerHeight) / height, 1));
+      const viewTop = clamp(top / height, 1);
+      marker.style.top = `${viewTop * 100}%`;
+      marker.style.height = `${(clamp((top + innerHeight) / height, 1) - viewTop) * 100}%`;
+      percent.textContent = `${progress}%`;
+      track.setAttribute("aria-valuenow", String(progress));
+      const current = progress === 100 ? sections.at(-1)
+        : sections.findLast(({ offset }) => offset <= top + Math.max(60, innerHeight * .15));
+      if (current !== active) {
+        active?.link.removeAttribute("aria-current");
+        current?.link.setAttribute("aria-current", "location");
+        menu.value = current?.heading.id ?? "";
+        active = current;
+      }
+      track.setAttribute("aria-valuetext", `${progress}%${current ? " · " + current.link.textContent : ""}`);
+    }
+
+    function scheduleLayout() {
+      if (!layoutFrame) layoutFrame = requestAnimationFrame(drawMap);
+    }
+    function jump(offset: number) {
+      scrollTo({ top: scrollY + body.getBoundingClientRect().top + clamp(offset, Math.max(0, height - innerHeight)), behavior: "instant" });
+    }
+    let gesture: DOMRect | undefined;
+    function fromPointer(event: PointerEvent, rect: DOMRect) {
+      jump((event.clientY - rect.top) / rect.height * height - innerHeight / 2);
+    }
+    track.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      gesture = track.getBoundingClientRect();
+      track.setPointerCapture(event.pointerId);
+      fromPointer(event, gesture);
+    });
+    track.addEventListener("pointermove", (event) => {
+      if (gesture && track.hasPointerCapture(event.pointerId)) fromPointer(event, gesture);
+    });
+    track.addEventListener("lostpointercapture", () => { gesture = undefined; });
+    track.addEventListener("keydown", (event) => {
+      const top = -body.getBoundingClientRect().top;
+      const jumps: Record<string, number> = {
+        Home: 0, End: height, PageDown: top + innerHeight * .9, PageUp: top - innerHeight * .9,
+        ArrowDown: top + 72, ArrowUp: top - 72,
+      };
+      if (!(event.key in jumps)) return;
+      event.preventDefault();
+      jump(jumps[event.key]);
+    });
+    menu.addEventListener("change", () => {
+      const heading = document.getElementById(menu.value);
+      if (heading) location.hash = encodeURIComponent(heading.id);
+    });
+    map.hidden = false;
+    drawMap();
+    const size = new ResizeObserver(scheduleLayout);
+    size.observe(body);
+    size.observe(track);
+    new MutationObserver((records) => {
+      if (layoutFrame || !track.clientWidth) return;
+      const top = body.getBoundingClientRect().top;
+      for (const record of records) if (record.target instanceof Element) copyPixels(record.target, top);
+    }).observe(body, { attributes: true, attributeFilter: ["data-painted"], subtree: true });
+    new MutationObserver(scheduleLayout).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    addEventListener("resize", scheduleLayout);
+    addEventListener("scroll", () => {
+      if (!scrollFrame) scrollFrame = requestAnimationFrame(syncPosition);
+    }, { passive: true });
+  }
+</script>

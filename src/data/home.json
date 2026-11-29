@@ -8,83 +8,41 @@
     }
   },
   "hero": {
-    "availability": {
-      "label": "Love AI, Embrace the Future",
-      "icon": "sparkles"
-    },
-    "titlePrefix": "Hi, I'm",
-    "titleHighlight": "Rea",
-    "description": [
-      "拥抱 AI ，热爱技术，记录生活与代码。",
-      "一名开发者，专注 AI、前端、Node.js 与 Agent 开发和未来探索。"
-    ],
-    "facts": [
-      {
-        "icon": "mapPin",
-        "label": "中国·西安"
-      },
-      {
-        "icon": "clock3",
-        "label": "GMT+8"
-      }
-    ],
-    "stats": [
-      {
-        "source": "postCount",
-        "label": "文章"
-      },
-      {
-        "source": "projectCount",
-        "label": "项目"
-      },
-      {
-        "source": "custom",
-        "label": "访客",
-        "value": "3.1k+"
-      }
-    ],
+    "name": "Rea",
+    "location": "西安",
+    "intro": "这里有我的开源项目、技术笔记和诗。",
+    "now": "最近在做 AI Agent 开发，也在尝试用 Vibe Coding 把想法做成工具。",
     "actions": [
       {
         "label": "GitHub",
         "href": "https://github.com/reaink",
-        "variant": "primary",
         "external": true,
         "icon": "github"
       },
       {
         "label": "Twitter",
         "href": "https://x.com/realqshu",
-        "variant": "secondary",
         "external": true,
         "icon": "twitter"
       },
       {
         "label": "邮箱",
         "href": "mailto:hi@rea.ink",
-        "variant": "secondary",
         "external": false,
         "icon": "mail"
       }
     ]
   },
   "sections": {
-    "featuredProjects": {
-      "title": "精选开源项目",
-      "icon": "workflow"
-    },
     "projects": {
       "title": "开源项目",
-      "icon": "workflow",
       "href": "https://github.com/reaink",
-      "linkLabel": "查看全部项目 →",
+      "linkLabel": "GitHub ↗",
       "external": true
     },
     "posts": {
-      "title": "最新文章",
-      "icon": "filePenLine",
-      "href": "/blogs",
-      "linkLabel": "查看全部文章 →",
-      "external": false
+      "title": "最近文章",
+      "href": "/blogs"
     }
   },
   "github": {
@@ -102,12 +60,12 @@
     ],
     "featuredRepositories": [
       "xkinput/KeyTao",
-      "xkinput/keytao-next"
+      "xkinput/keytao-app"
     ],
     "projectRepositories": [
       "reaink/script2video",
-      "xkinput/keytao-bot",
-      "xkinput/keytao-app"
+      "xkinput/keytao-next",
+      "xkinput/keytao-bot"
     ]
   },
   "social": {
@@ -128,21 +86,22 @@
       "color": "bg-indigo-500",
       "initial": "KT",
       "url": "https://github.com/xkinput/KeyTao",
-      "logo": "https://keytao.vercel.app/icon.png?icon.e4dbc6ed.png"
+      "logo": "/project-logos/keytao.webp"
     },
     {
-      "repository": "xkinput/keytao-next",
-      "name": "keytao-next",
-      "desc": "KeyTao(键道) 输入方案词库更新管理系统",
+      "repository": "xkinput/keytao-app",
+      "name": "keytao-app",
+      "desc": "KeyTao(键道) 输入法 Input Method 跨平台输入法，支持以 Rime 和 ime-jd 引擎",
       "tags": [
-        "TypeScript"
+        "Rust",
+        "Dart"
       ],
-      "stars": "4",
-      "forks": "1",
-      "color": "bg-sky-500",
-      "initial": "KN",
-      "url": "https://github.com/xkinput/keytao-next",
-      "logo": "https://keytao.vercel.app/icon.png?icon.e4dbc6ed.png"
+      "stars": "9",
+      "forks": "4",
+      "color": "bg-orange-500",
+      "initial": "KA",
+      "url": "https://github.com/xkinput/keytao-app",
+      "logo": "/project-logos/keytao-app.webp"
     },
     {
       "repository": "reaink/script2video",
@@ -156,7 +115,21 @@
       "color": "bg-sky-500",
       "initial": "S2",
       "url": "https://github.com/reaink/script2video",
-      "logo": "https://s2v.rea.ink/favicon.ico?favicon.0x3dzn~oxb6tn.ico"
+      "logo": "/project-logos/script2video.webp"
+    },
+    {
+      "repository": "xkinput/keytao-next",
+      "name": "keytao-next",
+      "desc": "KeyTao(键道) 输入方案词库更新管理系统",
+      "tags": [
+        "TypeScript"
+      ],
+      "stars": "5",
+      "forks": "1",
+      "color": "bg-sky-500",
+      "initial": "KN",
+      "url": "https://github.com/xkinput/keytao-next",
+      "logo": "/project-logos/keytao-next.webp"
     },
     {
       "repository": "xkinput/keytao-bot",
@@ -169,63 +142,8 @@
       "forks": "0",
       "color": "bg-emerald-500",
       "initial": "KB",
-      "url": "https://github.com/xkinput/keytao-bot"
-    },
-    {
-      "repository": "xkinput/keytao-app",
-      "name": "keytao-app",
-      "desc": "键道输入法",
-      "tags": [
-        "Rust",
-        "Dart"
-      ],
-      "stars": "2",
-      "forks": "2",
-      "color": "bg-orange-500",
-      "initial": "KA",
-      "url": "https://github.com/xkinput/keytao-app"
-    }
-  ],
-  "postCategoryIcons": [
-    {
-      "match": "前端",
-      "icon": "monitor",
-      "iconClass": "bg-sky-100 text-sky-600"
-    },
-    {
-      "match": "后端",
-      "icon": "server",
-      "iconClass": "bg-emerald-100 text-emerald-600"
-    },
-    {
-      "match": "运维",
-      "icon": "wrench",
-      "iconClass": "bg-amber-100 text-amber-600"
-    },
-    {
-      "match": "Linux",
-      "icon": "terminal",
-      "iconClass": "bg-slate-200 text-slate-700"
-    },
-    {
-      "match": "诗词",
-      "icon": "scrollText",
-      "iconClass": "bg-fuchsia-100 text-fuchsia-600"
-    },
-    {
-      "match": "随笔",
-      "icon": "penLine",
-      "iconClass": "bg-orange-100 text-orange-600"
-    },
-    {
-      "match": "生活",
-      "icon": "leaf",
-      "iconClass": "bg-lime-100 text-lime-600"
-    },
-    {
-      "match": "音视",
-      "icon": "film",
-      "iconClass": "bg-rose-100 text-rose-600"
+      "url": "https://github.com/xkinput/keytao-bot",
+      "logo": "/project-logos/xkinput.webp"
     }
   ]
 }

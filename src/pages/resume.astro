@@ -20,7 +20,6 @@ const skillGroups = resumeData.skillGroups.map((group) => ({
   description={resumeData.seo.description}
   robots="noindex, nofollow, noarchive, nosnippet, noimageindex"
   wide={true}
-  pageBackdrop={true}
 >
   <div class="resume-page space-y-5">
     <section
@@ -376,6 +375,7 @@ const skillGroups = resumeData.skillGroups.map((group) => ({
       }
 
       main {
+        width: 100% !important;
         max-width: none !important;
         padding: 0 !important;
       }
