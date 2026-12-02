@@ -30,7 +30,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
               <div class="item-heading">
                 <span class="project-mark" aria-hidden="true">
                   {logos[i]
-                    ? <img src={logos[i]} alt="" width="62" height="62" />
+                    ? <img src={i === 0 ? logos[i] : undefined} data-logo-src={i ? logos[i] : undefined} alt="" width="62" height="62" />
                     : item.initial}
                 </span>
                 <p class="origin">{item.repository}</p>
@@ -140,7 +140,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
   .facts { flex-wrap: wrap; gap: .2rem .85rem; margin-top: .7rem; }
   .facts span { gap: .23rem; }
   .gallery-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding-inline: .8rem; border-radius: 999px; color: white; background: #182438bc; box-shadow: inset 0 0 0 1px #ffffff42; }
-  .transport { gap: .55rem; padding: .75rem var(--control-inset); min-height: 64px; }
+  .transport { position: relative; gap: .55rem; padding: .75rem var(--control-inset); min-height: 64px; }
   .channels { gap: 2px; padding: 3px; background: var(--control-bed); border-radius: 999px; }
   button { cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
@@ -170,7 +170,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
   @media (forced-colors: active) {
     button[aria-pressed="true"] { outline: 2px solid Highlight; }
   }
-  .archive-browser:not([data-ready]) :is(.channels, .stepper, .counter) { display: none; }
+  .archive-browser:not([data-ready]) :is(.channels, .stepper, .counter) { visibility: hidden; }
+  .transport noscript { position: absolute; inset-inline-start: var(--control-inset); }
   noscript a { font-size: .82rem; color: var(--ink-accent); }
   @container (max-width: 460px) {
     .poster { min-height: clamp(20.5rem, 97cqi, 24rem); }
@@ -181,7 +182,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
 </style>
 
 <script>
-  for (const browser of document.querySelectorAll<HTMLElement>(".archive-browser")) {
+  import { onPage } from "@/lib/page";
+
+  function mountBrowser(browser: HTMLElement, signal: AbortSignal) {
     const page = browser.querySelector<HTMLElement>(".browser-page")!;
     const poster = page.querySelector<HTMLElement>(".poster")!;
     const tabs = [...page.querySelectorAll<HTMLButtonElement>("[data-feed]")];
@@ -200,15 +203,15 @@ const pad = (n: number) => String(n).padStart(2, "0");
     const motion = matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)");
     let nearby = false, importing = false;
     function enhance() {
-      if (!nearby || !motion.matches || importing || !source.querySelector("img") ||
+      if (signal.aborted || !nearby || !motion.matches || importing || !source.querySelector("img") ||
         typeof WebGL2RenderingContext === "undefined" || !("texElementSubImage2D" in WebGL2RenderingContext.prototype) ||
         !("requestPaint" in HTMLCanvasElement.prototype)) return;
       importing = true;
       import("@/lib/three-poster").then(({ mountPoster }) => {
-        if (!nearby || !motion.matches || !source.querySelector("img")) { importing = false; return; }
+        if (signal.aborted || !nearby || !motion.matches || !source.querySelector("img")) { importing = false; return; }
         viewport?.disconnect();
         motion.removeEventListener("change", enhance);
-        mountPoster(stage, source);
+        signal.addEventListener("abort", mountPoster(stage, source), { once: true });
       }).catch(() => { /* Keep the live HTML edition when the optional renderer fails. */ });
     }
     const viewport = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(([entry]) => {
@@ -216,17 +219,24 @@ const pad = (n: number) => String(n).padStart(2, "0");
       enhance();
     }, { rootMargin: "160px" });
     viewport?.observe(stage);
-    motion.addEventListener("change", enhance);
-    const select = async (index: number, direction: number) => {
+    signal.addEventListener("abort", () => viewport?.disconnect(), { once: true });
+    motion.addEventListener("change", enhance, { signal });
+    const select = async (index: number, direction: number, remember = true) => {
       const active = slides[index];
       if (!active || index === requested) return;
       const request = ++sequence;
+      const entry = location.href;
       requested = index;
       const channel = Number(active.dataset.channel);
       remembered[channel] = index;
       if (active === visible) {
         stage.removeAttribute("aria-busy");
         return;
+      }
+      const logo = active.querySelector<HTMLImageElement>("img[data-logo-src]");
+      if (logo) {
+        logo.src = logo.dataset.logoSrc!;
+        delete logo.dataset.logoSrc;
       }
       const src = active.dataset.art;
       const current = source.querySelector("img");
@@ -239,14 +249,14 @@ const pad = (n: number) => String(n).padStart(2, "0");
         image.src = src;
         try { await image.decode(); } catch { image = null; }
       }
-      if (request !== sequence) return;
+      if (signal.aborted || request !== sequence) return;
       stage.removeAttribute("aria-busy");
       const refocus = visible.contains(document.activeElement);
       if (!src || !image) current?.remove();
       else if (image !== current) {
         if (current?.parentElement === source) current.replaceWith(image);
         else source.prepend(image);
-        if (source.parentElement === stage && motion.matches) {
+        if (remember && source.parentElement === stage && motion.matches) {
           image.animate([
             { opacity: 0.55, transform: `translateX(${direction}%) scale(1.035)` },
             { opacity: 1, transform: "none" },
@@ -256,6 +266,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
       visible.hidden = true;
       active.hidden = false;
       visible = active;
+      if (remember && location.href === entry) {
+        const featuredHref = active.querySelector("h2 a")?.getAttribute("href");
+        try { history.replaceState({ ...history.state, featuredHref }, ""); } catch {}
+      }
       poster.dataset.turned = "";
       tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === channel)));
       const group = entries[channel];
@@ -294,6 +308,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
       event.preventDefault();
       step(event.key === "ArrowLeft" ? -1 : 1);
     });
+    const saved = history.state?.featuredHref;
+    if (saved) void select(slides.findIndex(slide => slide.querySelector("h2 a")?.getAttribute("href") === saved), 1, false);
     browser.dataset.ready = "";
   }
+
+  onPage(signal => {
+    document.querySelectorAll<HTMLElement>(".archive-browser").forEach(browser => mountBrowser(browser, signal));
+  });
 </script>

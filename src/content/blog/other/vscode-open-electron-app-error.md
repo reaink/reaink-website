@@ -9,14 +9,14 @@ tags: ['记录', '其他']
 
 <!-- more -->
 
-![image-20191109211508466](http://img.rea.ink/rea-ink/code-open-black-15615165.png)
+*原截图已失效，文中两幅示意图由 AI 根据原文重绘。*
 
-VScode 变成了这样
+![VS Code 的标题栏可见，窗口内容区一片黑。](./vscode-open-electron-app-error/window-black-diagram.png)
 
 ## 解决方法
 
-在程序选择右键 → 属性 → 兼容性 → 兼容模式中勾选**以兼容模式运行这个程序**如图
+右键点击程序，打开「属性」，在「兼容性」选项卡下勾选**以兼容模式运行这个程序**。
 
-![image-20191109211848027](http://img.rea.ink/rea-ink/code-windows-windows-vista-11556454.png)
+![程序属性的「兼容性」选项卡中已勾选「以兼容模式运行这个程序」。](./vscode-open-electron-app-error/compatibility-mode-diagram.png)
 
 其他应用程序同理即可正常显示

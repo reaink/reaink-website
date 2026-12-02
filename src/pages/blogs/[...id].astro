@@ -1,5 +1,6 @@
 ---
 import CanvasSurface from "@/components/CanvasSurface.astro";
+import ViewportImage from "@/components/ViewportImage.astro";
 import ExcerptCard from "@/components/blog/ExcerptCard.astro";
 import ArticleMap from "@/components/blog/ArticleMap.astro";
 import ArticleGallery from "@/components/blog/ArticleGallery.astro";
@@ -75,7 +76,7 @@ const hasMap = !poem && minutes >= 3 && sections.length >= 2;
           {[{ post: older, label: "← 上一篇" }, { post: newer, label: "下一篇 →" }].map(({ post: next, label }) => next &&
             <CanvasSurface data-row-preview={next.art ? "" : undefined}>
               <a href={next.href}>
-                {next.art && <span class="row-print"><img data-print-pixels src={next.art.thumb} alt="" width="192" height="144" loading="lazy" decoding="async" /></span>}
+                {next.art && <span class="row-print"><ViewportImage data-print-pixels src={next.art.thumb} alt="" width="192" height="144" /></span>}
                 <span class="next-story"><small>{label}</small><span data-ink-target>{next.title}</span></span>
               </a>
             </CanvasSurface>
@@ -89,8 +90,12 @@ const hasMap = !poem && minutes >= 3 && sections.length >= 2;
 </Layout>
 
 <script>
-  const contents = document.querySelector<HTMLDetailsElement>(".toc-nav details");
-  if (contents && matchMedia("(max-width: 48rem)").matches) contents.open = false;
+  import { onPage } from "@/lib/page";
+
+  onPage(() => {
+    const contents = document.querySelector<HTMLDetailsElement>(".toc-nav details");
+    if (contents && matchMedia("(max-width: 48rem)").matches) contents.open = false;
+  });
 </script>
 
 <style>

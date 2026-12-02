@@ -2,7 +2,7 @@ const previewMotion = matchMedia("(min-width: 48rem) and (hover: hover) and (poi
 const duration = 185;
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
-export function watchRowPreview(content: HTMLElement, repaint: () => void) {
+export function watchRowPreview(content: HTMLElement, signal: AbortSignal, repaint: () => void) {
   const image = content.querySelector<HTMLImageElement>("[data-print-pixels]");
   if (!image) return;
 
@@ -39,7 +39,7 @@ export function watchRowPreview(content: HTMLElement, repaint: () => void) {
     focused = event.relatedTarget instanceof Element && content.contains(event.relatedTarget);
     sync();
   });
-  previewMotion.addEventListener("change", sync);
+  previewMotion.addEventListener("change", sync, { signal });
   image.addEventListener("load", repaint, { once: true });
 
   return (ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement) => {

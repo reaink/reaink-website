@@ -1,0 +1,10 @@
+---
+import type { HTMLAttributes } from "astro/types";
+import { viewportPlaceholder } from "@/lib/markdown-images.mjs";
+
+type Props = HTMLAttributes<"img"> & { src: string; alt: string };
+---
+<picture data-viewport-image style="display: contents">
+  <source media="(scripting: enabled)" srcset={viewportPlaceholder} />
+  <img {...Astro.props} loading="lazy" decoding="async" />
+</picture>

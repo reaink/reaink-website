@@ -8,7 +8,7 @@ interface Picture {
   cover: boolean;
 }
 
-export function mountArticleGallery(dialog: HTMLDialogElement) {
+export function mountArticleGallery(dialog: HTMLDialogElement, signal: AbortSignal) {
   if (typeof dialog.showModal !== "function") return;
   const root = document.querySelector<HTMLElement>(dialog.dataset.scope!);
   if (!root) return;
@@ -35,8 +35,14 @@ export function mountArticleGallery(dialog: HTMLDialogElement) {
   }
   root.querySelectorAll<HTMLAnchorElement>("a[data-article-cover]").forEach(labelTrigger);
 
+  function awaitingViewportImage(image: HTMLImageElement) {
+    const picture = image.parentElement;
+    return picture?.hasAttribute("data-viewport-image") &&
+      (!image.complete || picture.querySelector("source") || (image.currentSrc.startsWith("data:") && image.currentSrc !== image.src));
+  }
+
   function prepare(image: HTMLImageElement) {
-    if (!body?.contains(image) || !image.complete) return;
+    if (!body?.contains(image) || !image.complete || awaitingViewportImage(image)) return;
     const visual = image.closest("picture") ?? image;
     if (!image.naturalWidth) {
       if (fallback.has(image) || !(image.currentSrc || image.getAttribute("src"))) return;
@@ -70,12 +76,13 @@ export function mountArticleGallery(dialog: HTMLDialogElement) {
   body?.querySelectorAll("img").forEach(prepare);
   body?.addEventListener("load", e => { if (e.target instanceof HTMLImageElement) prepare(e.target); }, true);
   body?.addEventListener("error", e => { if (e.target instanceof HTMLImageElement) prepare(e.target); }, true);
-  if (body) new MutationObserver(records => {
+  const images = new MutationObserver(records => {
     for (const record of records) for (const node of record.addedNodes) {
       if (node instanceof HTMLImageElement) prepare(node);
       else if (node instanceof Element) node.querySelectorAll("img").forEach(prepare);
     }
-  }).observe(body, { childList: true, subtree: true });
+  });
+  if (body) images.observe(body, { childList: true, subtree: true });
 
   function collect() {
     const entries = new Map<string, Picture>();
@@ -83,9 +90,10 @@ export function mountArticleGallery(dialog: HTMLDialogElement) {
     for (const el of root!.querySelectorAll<HTMLAnchorElement | HTMLImageElement>("a[data-article-cover], #article-text img")) {
       const cover = el instanceof HTMLAnchorElement;
       const img = cover ? el.querySelector("img") : el;
-      if (img && (!img.complete || !img.naturalWidth)) continue;
+      const deferred = img && awaitingViewportImage(img);
+      if (img && !deferred && (!img.complete || !img.naturalWidth)) continue;
       const link = cover ? el : img!.closest("a");
-      const displayed = img?.currentSrc || img?.src;
+      const displayed = deferred ? img.src : img?.currentSrc || img?.src;
       const target = link?.getAttribute("href") ? link.href : "";
       // Preserve links to other pages, downloads, and links which also carry prose.
       const imageLink = link && !link.hasAttribute("download") && !link.textContent?.trim() &&
@@ -96,7 +104,7 @@ export function mountArticleGallery(dialog: HTMLDialogElement) {
       const caption = img?.closest("figure")?.querySelector("figcaption")?.textContent?.trim();
       const label = el.dataset.imageTitle || caption || img?.title || (cover ? pageTitle : "") || alt;
       if (!entries.has(url)) entries.set(url, { url, title: label, alt, article: el.dataset.articleHref, cover });
-      if (link && (cover || imageLink || link.hasAttribute("data-gallery-inline"))) triggers.set(link, url);
+      if (!deferred && link && (cover || imageLink || link.hasAttribute("data-gallery-inline"))) triggers.set(link, url);
     }
     return { pictures: [...entries.values()], triggers };
   }
@@ -184,22 +192,29 @@ export function mountArticleGallery(dialog: HTMLDialogElement) {
       step(event.key === "ArrowLeft" ? -1 : 1);
     }
   });
-  let touch: { x: number; y: number; id: number } | undefined;
+  let press: { x: number; y: number; id: number; tap: boolean } | undefined;
   stage.addEventListener("pointerdown", e => {
-    if (e.pointerType !== "touch") return;
-    touch = e.isPrimary && (window.visualViewport?.scale ?? 1) <= 1.01 ? { x: e.clientX, y: e.clientY, id: e.pointerId } : undefined;
+    press = e.isPrimary && e.button === 0 && (window.visualViewport?.scale ?? 1) <= 1.01
+      ? { x: e.clientX, y: e.clientY, id: e.pointerId, tap: true } : undefined;
   });
-  stage.addEventListener("pointercancel", () => { touch = undefined; });
+  stage.addEventListener("pointermove", e => {
+    if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press.tap = false;
+  });
+  stage.addEventListener("pointercancel", () => { press = undefined; });
   stage.addEventListener("pointerup", e => {
-    if (!touch || touch.id !== e.pointerId) return;
-    const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
-    touch = undefined;
-    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+    if (press?.id !== e.pointerId) return;
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (Math.hypot(dx, dy) > 8) press.tap = false;
+    if (e.pointerType === "touch" && Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+  });
+  stage.addEventListener("click", e => {
+    if (e.detail === 0 || press?.tap) dialog.close();
+    press = undefined;
   });
   dialog.addEventListener("close", () => {
     if (dialog.open) return;
     ++version;
-    touch = undefined;
+    press = undefined;
     animation?.cancel();
     print.close();
     source.replaceChildren();
@@ -209,4 +224,11 @@ export function mountArticleGallery(dialog: HTMLDialogElement) {
     read.hidden = status.hidden = pager.hidden = true;
     stage.removeAttribute("aria-busy");
   });
+  signal.addEventListener("abort", () => {
+    ++version;
+    images.disconnect();
+    animation?.cancel();
+    print.close();
+    pending.clear();
+  }, { once: true });
 }

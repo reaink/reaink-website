@@ -14,116 +14,133 @@
 </style>
 
 <script>
+  import { onPage } from "@/lib/page";
   import type { createInkRibbon } from "@/lib/ink-ribbon";
 
-  const host = document.querySelector<HTMLElement>("[data-ink-backdrop]")!;
-  const cover = host.parentElement!;
-  const quiet = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active), print");
-  const gallery = cover.querySelector("dialog[data-article-gallery]");
-  const title = cover.querySelector<HTMLElement>("[data-magnetic-title]")!;
-  const toggle = cover.querySelector<HTMLButtonElement>("[data-motion-toggle]")!;
-  let ribbon: ReturnType<typeof createInkRibbon> | undefined;
-  let visible = false, away = false, paused = false, loading = false, failed = false;
-  let frame = 0, previous = 0, time = 0, lastInput = -Infinity;
-  let x = .25, y = .65, aimX = x, aimY = y, energy = 0, target = 0;
-  let pulseStart = -Infinity, pulseX = x, pulseY = y;
-  let ink = getComputedStyle(host).color;
+  function mountBackdrop(host: HTMLElement, signal: AbortSignal) {
+    const cover = host.parentElement!;
+    const quiet = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active), print");
+    const gallery = cover.querySelector("dialog[data-article-gallery]");
+    const title = cover.querySelector<HTMLElement>("[data-magnetic-title]")!;
+    const toggle = cover.querySelector<HTMLButtonElement>("[data-motion-toggle]")!;
+    let ribbon: ReturnType<typeof createInkRibbon> | undefined;
+    let visible = false, away = false, paused = false, loading = false, failed = false;
+    let frame = 0, previous = 0, time = 0, lastInput = -Infinity;
+    let x = .25, y = .65, aimX = x, aimY = y, energy = 0, target = 0;
+    let pulseStart = -Infinity, pulseX = x, pulseY = y;
+    let ink = getComputedStyle(host).color;
 
-  function onScreen() { return visible && !away && !document.hidden && !quiet.matches && !gallery?.hasAttribute("open"); }
-  function drawRibbon() {
-    ribbon?.draw(x, y, energy, Math.min(1, (time - pulseStart) / 1.25), ink, time, pulseX, pulseY);
-  }
-  function render(now: number) {
-    frame = 0;
-    if (!onScreen() || paused) return;
-    const interval = now - lastInput < 900 ? 1000 / 60 : 1000 / 30;
-    const elapsed = previous ? now - previous : interval;
-    if (elapsed >= interval - 1) {
-      const delta = Math.min(elapsed, 65) / 1000;
-      previous = now;
-      time += delta;
-      const follow = 1 - Math.exp(-delta / .17);
-      x += (aimX - x) * follow;
-      y += (aimY - y) * follow;
-      energy += (target - energy) * (1 - Math.exp(-delta / (target ? .22 : .38)));
-      drawRibbon();
-      title.dispatchEvent(new CustomEvent("ink:frame", { detail: { time, delta } }));
+    function onScreen() { return visible && !away && !document.hidden && !quiet.matches && !gallery?.hasAttribute("open"); }
+    function drawRibbon() {
+      ribbon?.draw(x, y, energy, Math.min(1, (time - pulseStart) / 1.25), ink, time, pulseX, pulseY);
     }
-    frame = requestAnimationFrame(render);
-  }
-  function release() {
-    ribbon?.dispose();
-    ribbon = undefined;
-    host.replaceChildren();
-  }
-  function resize() {
-    if (host.clientWidth && host.clientHeight) {
-      ribbon?.resize(host.clientWidth, host.clientHeight);
-      if (onScreen()) drawRibbon();
-    }
-  }
-  async function sync() {
-    toggle.hidden = quiet.matches;
-    if (!onScreen() || paused) {
-      cancelAnimationFrame(frame);
-      frame = previous = 0;
-      target = 0;
-      if (quiet.matches) { release(); title.dispatchEvent(new Event("ink:rest")); }
-    } else if (!frame) {
+    function render(now: number) {
+      frame = 0;
+      if (!onScreen() || paused) return;
+      const interval = now - lastInput < 900 ? 1000 / 60 : 1000 / 30;
+      const elapsed = previous ? now - previous : interval;
+      if (elapsed >= interval - 1) {
+        const delta = Math.min(elapsed, 65) / 1000;
+        previous = now;
+        time += delta;
+        const follow = 1 - Math.exp(-delta / .17);
+        x += (aimX - x) * follow;
+        y += (aimY - y) * follow;
+        energy += (target - energy) * (1 - Math.exp(-delta / (target ? .22 : .38)));
+        drawRibbon();
+        title.dispatchEvent(new CustomEvent("ink:frame", { detail: { time, delta } }));
+      }
       frame = requestAnimationFrame(render);
     }
-    if (!onScreen() || ribbon || failed || loading || typeof WebGL2RenderingContext === "undefined") return;
-    loading = true;
-    try {
-      const { createInkRibbon } = await import("@/lib/ink-ribbon");
-      if (!onScreen()) return;
-      const canvas = document.createElement("canvas");
-      ribbon = createInkRibbon(canvas);
-      canvas.addEventListener("webglcontextlost", () => {
-        if (canvas.parentElement !== host) return;
-        failed = true;
-        release();
-      }, { once: true });
-      host.append(canvas);
-      resize();
-    } catch { failed = true; release(); }
-    finally { loading = false; }
-  }
-  function interact(event: PointerEvent) {
-    if (!onScreen() || paused || !event.isPrimary) return;
-    const box = host.getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
-    if (x < 0 || x > 1 || y < 0 || y > 1 || (event.target instanceof Element &&
-        event.target.closest(".instrument, a, button"))) { relax(); return; }
-    if (event.type === "pointerdown") {
-      if (event.button !== 0) return;
-      pulseStart = time; pulseX = x; pulseY = y;
+    function release() {
+      ribbon?.dispose();
+      ribbon = undefined;
+      host.replaceChildren();
     }
-    aimX = x; aimY = y;
-    target = 1;
-    lastInput = performance.now();
+    function resize() {
+      if (host.clientWidth && host.clientHeight) {
+        ribbon?.resize(host.clientWidth, host.clientHeight);
+        if (onScreen()) drawRibbon();
+      }
+    }
+    async function sync() {
+      toggle.hidden = quiet.matches;
+      if (!onScreen() || paused) {
+        cancelAnimationFrame(frame);
+        frame = previous = 0;
+        target = 0;
+        if (quiet.matches) { release(); title.dispatchEvent(new Event("ink:rest")); }
+      } else if (!frame) {
+        frame = requestAnimationFrame(render);
+      }
+      if (!onScreen() || ribbon || failed || loading || typeof WebGL2RenderingContext === "undefined") return;
+      loading = true;
+      try {
+        const { createInkRibbon } = await import("@/lib/ink-ribbon");
+        if (!onScreen()) return;
+        const canvas = document.createElement("canvas");
+        ribbon = createInkRibbon(canvas);
+        canvas.addEventListener("webglcontextlost", () => {
+          if (canvas.parentElement !== host) return;
+          failed = true;
+          release();
+        }, { once: true });
+        host.append(canvas);
+        resize();
+      } catch { failed = true; release(); }
+      finally { loading = false; }
+    }
+    function interact(event: PointerEvent) {
+      if (!onScreen() || paused || !event.isPrimary) return;
+      const box = host.getBoundingClientRect();
+      const x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1 || (event.target instanceof Element &&
+          event.target.closest(".instrument, a, button"))) { relax(); return; }
+      if (event.type === "pointerdown") {
+        if (event.button !== 0) return;
+        pulseStart = time; pulseX = x; pulseY = y;
+      }
+      aimX = x; aimY = y;
+      target = 1;
+      lastInput = performance.now();
+    }
+    function relax() { target = 0; }
+    cover.addEventListener("pointermove", interact, { passive: true });
+    cover.addEventListener("pointerdown", interact, { passive: true });
+    cover.addEventListener("pointerup", e => { if (e.pointerType === "touch") relax(); });
+    cover.addEventListener("pointerleave", relax);
+    cover.addEventListener("pointercancel", relax);
+    const viewport = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; void sync(); });
+    viewport.observe(host);
+    const size = new ResizeObserver(resize);
+    size.observe(host);
+    const theme = new MutationObserver(() => { ink = getComputedStyle(host).color; if (onScreen()) drawRibbon(); });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const modal = new MutationObserver(sync);
+    if (gallery) modal.observe(gallery, { attributes: true, attributeFilter: ["open"] });
+    quiet.addEventListener("change", sync, { signal });
+    document.addEventListener("visibilitychange", sync, { signal });
+    toggle.addEventListener("click", () => {
+      paused = !paused;
+      toggle.toggleAttribute("data-paused", paused);
+      const label = paused ? "播放首页动效" : "暂停首页动效";
+      toggle.setAttribute("aria-label", label);
+      toggle.title = label;
+      void sync();
+    });
+    function leave() { away = true; void sync(); release(); }
+    window.addEventListener("pagehide", leave, { signal });
+    window.addEventListener("pageshow", () => { away = false; void sync(); }, { signal });
+    signal.addEventListener("abort", () => {
+      viewport.disconnect();
+      size.disconnect();
+      theme.disconnect();
+      modal.disconnect();
+      leave();
+    }, { once: true });
   }
-  function relax() { target = 0; }
-  cover.addEventListener("pointermove", interact, { passive: true });
-  cover.addEventListener("pointerdown", interact, { passive: true });
-  cover.addEventListener("pointerup", e => { if (e.pointerType === "touch") relax(); });
-  cover.addEventListener("pointerleave", relax);
-  cover.addEventListener("pointercancel", relax);
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; void sync(); }).observe(host);
-  new ResizeObserver(resize).observe(host);
-  new MutationObserver(() => { ink = getComputedStyle(host).color; if (onScreen()) drawRibbon(); })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  if (gallery) new MutationObserver(sync).observe(gallery, { attributes: true, attributeFilter: ["open"] });
-  quiet.addEventListener("change", sync);
-  document.addEventListener("visibilitychange", sync);
-  toggle.addEventListener("click", () => {
-    paused = !paused;
-    toggle.toggleAttribute("data-paused", paused);
-    const label = paused ? "播放首页动效" : "暂停首页动效";
-    toggle.setAttribute("aria-label", label);
-    toggle.title = label;
-    void sync();
+
+  onPage(signal => {
+    document.querySelectorAll<HTMLElement>("[data-ink-backdrop]").forEach(host => mountBackdrop(host, signal));
   });
-  window.addEventListener("pagehide", () => { away = true; void sync(); release(); });
-  window.addEventListener("pageshow", () => { away = false; void sync(); });
 </script>

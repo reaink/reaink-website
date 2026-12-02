@@ -1,6 +1,7 @@
 ---
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import CanvasSurface from "./CanvasSurface.astro";
+import ViewportImage from "./ViewportImage.astro";
 import { articleArtwork } from "@/lib/artwork";
 import type { SerializedPost } from "@/lib/home";
 
@@ -23,8 +24,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
       {covers.map(({ post, tone, art }, i) => (
         <article class:list={["spread", tone]} data-cover hidden={i !== 0}
           style={art && { "--cover-preview": `url("${art.thumb}")` }}>
-          {art && <img class="plate" src={art.src} alt={art.alt} width="1200" height="800"
-            draggable="false" loading={i === 0 ? "eager" : "lazy"} fetchpriority={i === 0 ? "high" : "low"} />}
+          {art && (i === 0
+            ? <img class="plate" src={art.src} alt={art.alt} width="1200" height="800" draggable="false" fetchpriority="high" />
+            : <ViewportImage class="plate" src={art.src} alt={art.alt} width="1200" height="800" draggable="false" />)}
           <div class="cover-type">
             <p class="edition">封面选读 <span aria-hidden="true">／</span> {post.categories[0]}</p>
             <h2>{post.title}</h2>
@@ -46,7 +48,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
       {covers.map(({ post, art }, i) => (
         <form action={`/blogs/${post.id}`} method="get">
           <button type="submit" data-cover-choice={i} aria-label={post.title} aria-pressed={i === 0}>
-            {art && <img src={art.thumb} alt="" width="86" height="60" draggable="false" />}
+            {art && <ViewportImage src={art.thumb} alt="" width="86" height="60" draggable="false" />}
             <span>
               <small>{post.categories[0]}</small>
               <strong>{post.title}</strong>
@@ -129,6 +131,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 </style>
 
 <script>
+  import { onPage } from "@/lib/page";
+
   interface Drag {
     id: number;
     x: number;
@@ -138,10 +142,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
     token: number;
   }
 
-  for (const shelf of document.querySelectorAll<HTMLElement>(".covers")) {
+  function mount(shelf: HTMLElement) {
     const surface = shelf.querySelector<HTMLElement>("[data-page-turn]")!;
     const pages = [...surface.querySelectorAll<HTMLElement>("[data-cover]")];
-    if (pages.length < 2) continue;
+    if (pages.length < 2) return;
     const buttons = [...shelf.querySelectorAll<HTMLButtonElement>("[data-cover-choice]")];
     const counter = shelf.querySelector<HTMLElement>("[data-cover-counter]")!;
     let index = 0, serial = 0;
@@ -159,6 +163,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
       pages[index].hidden = false;
       buttons[index].setAttribute("aria-pressed", "true");
       counter.textContent = String(index + 1).padStart(2, "0");
+      if (history.state?.blogCover !== next) history.replaceState({ ...history.state, blogCover: next }, "");
       if (refocus) pages[index].querySelector("a")?.focus({ preventScroll: true });
     }
     function dropCapture() {
@@ -233,7 +238,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
     for (const name of ["pointercancel", "lostpointercapture"] as const) {
       surface.addEventListener(name, event => { if (drag?.id === event.pointerId) release(false); });
     }
+    const previous = history.state?.blogCover;
+    if (Number.isInteger(previous) && previous > 0 && previous < pages.length) show(previous);
     shelf.querySelector<HTMLElement>(".turn")!.hidden = false;
     shelf.dataset.ready = "";
   }
+
+  onPage(() => document.querySelectorAll<HTMLElement>(".covers").forEach(mount));
 </script>

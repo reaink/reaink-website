@@ -73,7 +73,7 @@ function printThrough(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement, p
   ctx.restore();
 }
 
-export function watchInkTransition(host: HTMLElement, content: HTMLElement, repaint?: () => void) {
+export function watchInkTransition(host: HTMLElement, content: HTMLElement, signal: AbortSignal, repaint?: () => void) {
   if (!host.hasAttribute("data-page-turn")) return;
   let pass: Pass | undefined;
   let frame = 0;
@@ -144,7 +144,8 @@ export function watchInkTransition(host: HTMLElement, content: HTMLElement, repa
     clearFallback();
     if (quiet.matches && pass?.goal !== undefined) finish(pass.goal === 1);
     else { if (pass) update(pass.progress); repaint?.(); }
-  });
+  }, { signal });
+  signal.addEventListener("abort", reset, { once: true });
   return {
     useDOM() {
       if (pass) { pass.plate = undefined; update(pass.progress); }

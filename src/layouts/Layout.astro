@@ -1,6 +1,9 @@
 ---
 import "../styles/global.css";
 import { Moon, Sun } from "lucide-react";
+import { ClientRouter } from "astro:transitions";
+import { Image } from "astro:assets";
+import brandLogo from "../../public/logo.png";
 import { homeData } from "@/lib/home";
 
 interface Props {
@@ -13,6 +16,7 @@ interface Props {
 
 const { title, description = "Rea 的个人网站，记录开源项目、技术笔记和生活。", robots, showPageview, wide } = Astro.props;
 const currentPath = Astro.url.pathname.replace(/\/$/, "") || "/";
+const logo = homeData.brand.logo.imageSrc;
 const navLinks = [
   { href: "/", label: "首页" },
   { href: "/#projects", label: "项目" },
@@ -31,6 +35,7 @@ const navLinks = [
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <title>{title}</title>
+    <ClientRouter fallback="swap" />
     <script is:inline>
       (() => {
         const storageKey = "theme";
@@ -56,18 +61,23 @@ const navLinks = [
         }
       })();
     </script>
-    <!-- busuanzi site statistics -->
-    <script
-      is:inline
-      async
-      src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+    <script is:inline data-astro-rerun>
+      // Keep the optional counter outside the router's script-loading promise.
+      setTimeout(() => {
+        const counter = document.createElement("script");
+        counter.src = "https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js";
+        document.head.append(counter);
+      }, 0);
+    </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
     <a class="skip-link" href="#main-content">跳至正文</a>
     <header class:list={["site-header", currentPath === "/" && "home-header"]}>
       <div class="shell header-row">
         <a class="wordmark" href="/">
-          <img src={homeData.brand.logo.imageSrc} width="32" height="32" alt="" />
+          {logo === "/logo.png"
+            ? <Image src={brandLogo} width={32} height={32} densities={[1, 2, 3]} loading="eager" alt="" />
+            : logo && <img src={logo} width="32" height="32" alt="" />}
           {homeData.brand.name}
         </a>
         <nav aria-label="主导航">
@@ -99,17 +109,39 @@ const navLinks = [
         </div>
       </div>
     </footer>
+    <script>
+      import { onPage } from "@/lib/page";
+
+      onPage(signal => {
+        const images = document.querySelectorAll<HTMLImageElement>("picture[data-viewport-image] > img");
+        if (!images.length) return;
+        const reveal = (img: HTMLImageElement) => img.previousElementSibling?.remove();
+        if (!("IntersectionObserver" in window)) { images.forEach(reveal); return; }
+        const observer = new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            observer.unobserve(entry.target);
+            reveal(entry.target as HTMLImageElement);
+          }
+        });
+        images.forEach(img => observer.observe(img));
+        window.addEventListener("beforeprint", () => {
+          images.forEach(img => { img.loading = "eager"; reveal(img); });
+        }, { signal, once: true });
+        signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+      });
+    </script>
     <script is:inline>
       (() => {
         const storageKey = "theme";
         const root = document.documentElement;
         const media = window.matchMedia("(prefers-color-scheme: dark)");
 
-        const applyTheme = (theme) => {
-          root.classList.toggle("dark", theme === "dark");
-          root.dataset.theme = theme;
-          root.style.colorScheme = theme;
-          document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
+        const applyTheme = (theme, doc = document) => {
+          doc.documentElement.classList.toggle("dark", theme === "dark");
+          doc.documentElement.dataset.theme = theme;
+          doc.documentElement.style.colorScheme = theme;
+          doc.querySelectorAll("[data-theme-toggle]").forEach((button) => {
             button.hidden = false;
             button.setAttribute("aria-pressed", String(theme === "dark"));
           });
@@ -119,10 +151,51 @@ const navLinks = [
         try { savedTheme = window.localStorage.getItem(storageKey); } catch {}
         applyTheme(savedTheme === "dark" || savedTheme === "light" ? savedTheme : media.matches ? "dark" : "light");
 
-        document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
-          savedTheme = root.classList.contains("dark") ? "light" : "dark";
-          applyTheme(savedTheme);
+        let reveal, touchOrigin;
+        document.addEventListener("astro:before-swap", (event) => {
+          applyTheme(reveal ? savedTheme : root.dataset.theme, event.newDocument);
+          if (!event.to.hash && event.sourceElement?.matches(":focus-visible")) {
+            document.addEventListener("astro:after-swap", () => {
+              document.getElementById("main-content")?.focus({ preventScroll: true });
+            }, { once: true });
+          }
+        });
+        // A synthesized touch click can snap to the icon instead of the finger.
+        document.addEventListener("pointerup", (event) => {
+          touchOrigin = event.pointerType === "touch" && event.target.closest?.("[data-theme-toggle]")
+            ? { x: event.clientX, y: event.clientY } : undefined;
+        });
+        document.addEventListener("click", (event) => {
+          const toggle = event.target.closest?.("[data-theme-toggle]");
+          if (!toggle) return;
+          const point = touchOrigin;
+          touchOrigin = undefined;
+          const current = reveal ? savedTheme : root.dataset.theme;
+          savedTheme = current === "dark" ? "light" : "dark";
           try { window.localStorage.setItem(storageKey, savedTheme); } catch {}
+          if (!document.startViewTransition || !matchMedia("(prefers-reduced-motion: no-preference) and (forced-colors: none)").matches) {
+            reveal?.skipTransition();
+            applyTheme(savedTheme);
+            return;
+          }
+          const box = toggle.getBoundingClientRect();
+          const x = event.detail ? (point?.x ?? event.clientX) : box.left + box.width / 2;
+          const y = event.detail ? (point?.y ?? event.clientY) : box.top + box.height / 2;
+          const radius = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)));
+          const transition = document.startViewTransition(() => {
+            root.style.setProperty("--theme-origin", `${x}px ${y}px`);
+            root.style.setProperty("--theme-radius", `${radius}px`);
+            root.dataset.themeReveal = "";
+            applyTheme(savedTheme);
+          });
+          reveal = transition;
+          transition.finished.then(() => {
+            if (reveal !== transition) return;
+            reveal = undefined;
+            delete root.dataset.themeReveal;
+            root.style.removeProperty("--theme-origin");
+            root.style.removeProperty("--theme-radius");
+          });
         });
         media.addEventListener("change", () => {
           if (!savedTheme) applyTheme(media.matches ? "dark" : "light");
@@ -131,3 +204,21 @@ const navLinks = [
     </script>
   </body>
 </html>
+
+<style is:global>
+  :root[data-theme-reveal]::view-transition { pointer-events: none; }
+  :root[data-theme-reveal]::view-transition-old(root),
+  :root[data-theme-reveal]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    :root[data-theme-reveal]::view-transition-new(root) {
+      animation: reveal-theme 540ms cubic-bezier(.32, 0, .22, 1) both;
+    }
+  }
+  @keyframes reveal-theme {
+    from { clip-path: circle(0 at var(--theme-origin)); }
+    to { clip-path: circle(var(--theme-radius) at var(--theme-origin)); }
+  }
+</style>

@@ -36,7 +36,7 @@ function prepareLetters(title: HTMLElement): Letter[] {
   return letters;
 }
 
-export function watchMagneticTitle(host: HTMLElement, content: HTMLElement, repaint?: () => void) {
+export function watchMagneticTitle(host: HTMLElement, content: HTMLElement, signal: AbortSignal, repaint?: () => void) {
   if (!host.hasAttribute("data-magnetic-title")) return;
   const title = content.querySelector<HTMLElement>("[data-magnetic-ink]");
   if (!title) return;
@@ -71,7 +71,7 @@ export function watchMagneticTitle(host: HTMLElement, content: HTMLElement, repa
     repaint?.();
   }
   host.addEventListener("ink:rest", rest);
-  quiet.addEventListener("change", () => { if (quiet.matches) rest(); });
+  quiet.addEventListener("change", () => { if (quiet.matches) rest(); }, { signal });
   host.addEventListener("ink:frame", event => {
     if (quiet.matches) return;
     const { time, delta } = (event as CustomEvent<InkFrame>).detail;

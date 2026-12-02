@@ -3,6 +3,7 @@ import Layout from "../layouts/Layout.astro";
 import { getCollection } from "astro:content";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, MapPin, Pause, Play } from "lucide-react";
 import CanvasSurface from "@/components/CanvasSurface.astro";
+import ViewportImage from "@/components/ViewportImage.astro";
 import SignalScreen from "@/components/SignalScreen.astro";
 import ActivityFeed from "@/components/ActivityFeed";
 import SectionPanel from "@/components/home/SectionPanel.astro";
@@ -69,7 +70,7 @@ const projects = selectProjectsByRepositories(homeData.projects, [...github.feat
       <SectionPanel {...sections.posts} linkLabel={`全部 ${posts.length} 篇 →`}>
         {leadPost && <CanvasSurface class="lead-card surface-card surface-lift" data-row-preview={leadArt ? "" : undefined}>
           <a class="lead-story" href={`/blogs/${leadPost.id}`}>
-            {leadArt && <span class="row-print"><img data-print-pixels src={leadArt.src} width="1180" height="787" alt={leadArt.alt} loading="lazy" /></span>}
+            {leadArt && <span class="row-print"><ViewportImage data-print-pixels src={leadArt.src} width="1180" height="787" alt={leadArt.alt} /></span>}
             <div>
               <p>{leadPost.categories.join(" · ")}{leadPost.date && <time datetime={leadPost.date}>{leadPost.date.slice(0, 10)}</time>}</p>
               <h3><span data-ink-target>{leadPost.title}</span> <ArrowUpRight size={15} aria-hidden="true" /></h3>
@@ -101,7 +102,7 @@ const projects = selectProjectsByRepositories(homeData.projects, [...github.feat
   }
   .cover-details { padding: .25rem; }
   .location, .cover-actions, .cover-actions a, .social-links, .social-links a { display: flex; align-items: center; }
-  .location { gap: .45rem; color: var(--muted-foreground); font-size: .82rem; }
+  .location { min-height: 2rem; gap: .45rem; color: var(--muted-foreground); font-size: .82rem; }
   .location :global(svg) { color: var(--ink-accent); }
   .location span { margin-inline-start: .35rem; padding-inline-start: .8rem; border-left: 1px solid var(--border); font: .76rem ui-monospace, monospace; }
   .location button { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; cursor: pointer; }

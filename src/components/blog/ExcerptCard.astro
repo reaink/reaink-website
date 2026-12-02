@@ -59,6 +59,8 @@ const { title, date } = Astro.props;
 </style>
 
 <script>
+  import { onPage } from "@/lib/page";
+
   function exportNative(canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
     const content = canvas.querySelector(":scope > [drawable]");
@@ -123,54 +125,58 @@ const { title, date } = Astro.props;
     return canvas;
   }
 
-  const tool = document.querySelector<HTMLElement>(".excerpt-tool")!;
-  const make = tool.querySelector<HTMLButtonElement>("[data-make]")!;
-  const pick = tool.querySelector<HTMLButtonElement>("[data-selection]")!;
-  const dialog = tool.querySelector("dialog")!;
-  const note = dialog.querySelector<HTMLElement>("[data-note]")!;
-  const quote = dialog.querySelector<HTMLElement>("[data-quote]")!;
-  const paper = dialog.querySelector<HTMLElement>(".card-paper")!;
-  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
-  const body = document.getElementById("article-text")!;
-  let selected = "";
-  make.hidden = false;
-  document.addEventListener("selectionchange", () => {
-    if (dialog.open) return;
-    const selection = getSelection();
-    selected = selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
-      ? selection.toString().trim() : "";
-    pick.hidden = !selected;
-  });
-  for (const button of [make, pick]) {
-    button.addEventListener("mousedown", (event) => { if (selected) event.preventDefault(); });
-    button.addEventListener("click", () => {
-      const first = [...body.querySelectorAll("p, li, pre")].map((el) => el.textContent?.trim()).find(Boolean);
-      const chars = Array.from((selected || first || body.textContent || "").trim());
-      quote.textContent = chars.length > 180 ? chars.slice(0, 180).join("") + "…" : chars.join("");
-      note.textContent = chars.length > 180 ? "已节选前 180 字。" : selected ? "选自正文" : "可先在正文选一段文字。";
-      dialog.showModal();
-      pick.hidden = true;
-    });
-  }
-  dialog.addEventListener("close", () => { selected = ""; make.focus({ preventScroll: true }); });
-  save.addEventListener("click", async () => {
-    save.disabled = true;
-    try {
-      await document.fonts.ready;
-      await new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready())));
-      const native = dialog.querySelector<HTMLCanvasElement>("[data-painted] > canvas");
-      let png: string | undefined;
-      if (native) {
-        try { png = exportNative(native); } catch { /* Use the standard 2D renderer below. */ }
-      }
-      const link = document.createElement("a");
-      link.download = `${document.querySelector("h1")!.textContent?.trim()}-摘页.png`;
-      link.href = png ?? renderCard(paper).toDataURL("image/png");
-      link.click();
-    } catch {
-      note.textContent = "图片生成失败，可复制预览中的文字。";
-    } finally {
-      save.disabled = false;
+  onPage(signal => {
+    const tool = document.querySelector<HTMLElement>(".excerpt-tool");
+    if (!tool) return;
+    const make = tool.querySelector<HTMLButtonElement>("[data-make]")!;
+    const pick = tool.querySelector<HTMLButtonElement>("[data-selection]")!;
+    const dialog = tool.querySelector("dialog")!;
+    const note = dialog.querySelector<HTMLElement>("[data-note]")!;
+    const quote = dialog.querySelector<HTMLElement>("[data-quote]")!;
+    const paper = dialog.querySelector<HTMLElement>(".card-paper")!;
+    const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+    const body = document.getElementById("article-text")!;
+    let selected = "";
+    make.hidden = false;
+    document.addEventListener("selectionchange", () => {
+      if (dialog.open) return;
+      const selection = getSelection();
+      selected = selection && body.contains(selection.anchorNode) && body.contains(selection.focusNode)
+        ? selection.toString().trim() : "";
+      pick.hidden = !selected;
+    }, { signal });
+    for (const button of [make, pick]) {
+      button.addEventListener("mousedown", (event) => { if (selected) event.preventDefault(); });
+      button.addEventListener("click", () => {
+        const first = [...body.querySelectorAll("p, li, pre")].map((el) => el.textContent?.trim()).find(Boolean);
+        const chars = Array.from((selected || first || body.textContent || "").trim());
+        quote.textContent = chars.length > 180 ? chars.slice(0, 180).join("") + "…" : chars.join("");
+        note.textContent = chars.length > 180 ? "已节选前 180 字。" : selected ? "选自正文" : "可先在正文选一段文字。";
+        dialog.showModal();
+        pick.hidden = true;
+      });
     }
+    dialog.addEventListener("close", () => { selected = ""; make.focus({ preventScroll: true }); });
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        await document.fonts.ready;
+        await new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready())));
+        if (signal.aborted) return;
+        const native = dialog.querySelector<HTMLCanvasElement>("[data-painted] > canvas");
+        let png: string | undefined;
+        if (native) {
+          try { png = exportNative(native); } catch { /* Use the standard 2D renderer below. */ }
+        }
+        const link = document.createElement("a");
+        link.download = `${document.querySelector("h1")!.textContent?.trim()}-摘页.png`;
+        link.href = png ?? renderCard(paper).toDataURL("image/png");
+        link.click();
+      } catch {
+        note.textContent = "图片生成失败，可复制预览中的文字。";
+      } finally {
+        save.disabled = false;
+      }
+    });
   });
 </script>

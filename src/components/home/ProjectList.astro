@@ -1,6 +1,7 @@
 ---
 import { ArrowUpRight, GitFork, Star } from "lucide-react";
 import CanvasSurface from "@/components/CanvasSurface.astro";
+import ViewportImage from "@/components/ViewportImage.astro";
 import { projectArtwork } from "@/lib/artwork";
 import type { HomeProject } from "@/lib/home";
 
@@ -16,7 +17,7 @@ const { projects } = Astro.props;
         <a class="project" href={project.url} target="_blank" rel="noopener noreferrer">
           <span class="mark" aria-hidden="true">
             {project.logo
-              ? <img src={project.logo} alt="" width="40" height="40" />
+              ? <ViewportImage src={project.logo} alt="" width="40" height="40" />
               : project.initial}
           </span>
           <div class="project-copy">
@@ -29,7 +30,7 @@ const { projects } = Astro.props;
             </div>
           </div>
           {artwork?.thumb && <span class="project-print row-print">
-            <img data-print-pixels src={artwork.thumb} alt={artwork.alt} width="192" height="144" loading="lazy" decoding="async" />
+            <ViewportImage data-print-pixels src={artwork.thumb} alt={artwork.alt} width="192" height="144" />
           </span>}
         </a>
       </CanvasSurface>

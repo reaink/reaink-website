@@ -35,8 +35,11 @@ const { sections } = Astro.props;
 </style>
 
 <script>
-  const map = document.querySelector<HTMLElement>("article-map");
-  if (map) {
+  import { onPage } from "@/lib/page";
+
+  onPage(signal => {
+    const map = document.querySelector<HTMLElement>("article-map");
+    if (!map) return;
     const body = document.getElementById("article-text")!;
     const canvas = map.querySelector("canvas")!;
     const track = map.querySelector<HTMLElement>(".track")!;
@@ -156,15 +159,24 @@ const { sections } = Astro.props;
     const size = new ResizeObserver(scheduleLayout);
     size.observe(body);
     size.observe(track);
-    new MutationObserver((records) => {
+    const paintings = new MutationObserver((records) => {
       if (layoutFrame || !track.clientWidth) return;
       const top = body.getBoundingClientRect().top;
       for (const record of records) if (record.target instanceof Element) copyPixels(record.target, top);
-    }).observe(body, { attributes: true, attributeFilter: ["data-painted"], subtree: true });
-    new MutationObserver(scheduleLayout).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    addEventListener("resize", scheduleLayout);
+    });
+    paintings.observe(body, { attributes: true, attributeFilter: ["data-painted"], subtree: true });
+    const theme = new MutationObserver(scheduleLayout);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    addEventListener("resize", scheduleLayout, { signal });
     addEventListener("scroll", () => {
       if (!scrollFrame) scrollFrame = requestAnimationFrame(syncPosition);
-    }, { passive: true });
-  }
+    }, { passive: true, signal });
+    signal.addEventListener("abort", () => {
+      size.disconnect();
+      paintings.disconnect();
+      theme.disconnect();
+      cancelAnimationFrame(layoutFrame);
+      cancelAnimationFrame(scrollFrame);
+    }, { once: true });
+  });
 </script>

@@ -54,6 +54,7 @@ const { blocks, ...attributes } = Astro.props;
 </style>
 
 <script>
+  import { onPage } from "@/lib/page";
   import { watchInkTransition } from "@/lib/canvas-ink-transition";
   import { watchMagneticTitle } from "@/lib/canvas-magnetic-title";
   import { watchRowPreview } from "@/lib/canvas-row-preview";
@@ -64,10 +65,14 @@ const { blocks, ...attributes } = Astro.props;
     const embeds = "canvas, iframe, video, object, embed";
     if (content.matches(embeds) || content.querySelector(embeds)) return true;
     const images = content instanceof HTMLImageElement ? [content] : content.querySelectorAll("img");
-    return [...images].some((image) => {
-      const url = URL.parse(image.currentSrc || image.src, document.baseURI);
+    function isExternal(src: string) {
+      const url = URL.parse(src, document.baseURI);
       return !url || (url.protocol !== "data:" && url.origin !== location.origin);
-    });
+    }
+    return [...images].some(image =>
+      isExternal(image.currentSrc || image.src) ||
+      (image.parentElement?.hasAttribute("data-viewport-image") && isExternal(image.src))
+    );
   }
 
   function prepareBlocks(root: HTMLElement) {
@@ -95,16 +100,16 @@ const { blocks, ...attributes } = Astro.props;
     }
   }
 
-  function watchSurface(host: HTMLElement) {
+  function watchSurface(host: HTMLElement, signal: AbortSignal) {
     const content = host.querySelector<HTMLElement>(":scope > .surface-content")!;
     if (content.querySelector("[data-canvas-surface]")) return;
     let canvas: HTMLCanvasElement | null = null;
     let cssWidth = 0, cssHeight = 0, deadline = 0;
     let nearby = false, failed = false, printing = false;
     let repaint: (() => void) | undefined;
-    watchMagneticTitle(host, content, () => repaint?.());
-    const rowPreview = host.hasAttribute("data-row-preview") && watchRowPreview(content, () => repaint?.());
-    const turn = watchInkTransition(host, content, () => repaint?.());
+    watchMagneticTitle(host, content, signal, () => repaint?.());
+    const rowPreview = host.hasAttribute("data-row-preview") && watchRowPreview(content, signal, () => repaint?.());
+    const turn = watchInkTransition(host, content, signal, () => repaint?.());
 
     function restore() {
       if (!canvas) return;
@@ -172,27 +177,36 @@ const { blocks, ...attributes } = Astro.props;
       if (canvas.height !== height) canvas.height = height;
     }
 
-    new ResizeObserver(([entry]) => {
+    const resize = new ResizeObserver(([entry]) => {
       cssWidth = entry.contentRect.width;
       cssHeight = entry.contentRect.height;
       update();
-    }).observe(content, { box: "device-pixel-content-box" });
-    new IntersectionObserver(([entry]) => {
+    });
+    resize.observe(content, { box: "device-pixel-content-box" });
+    const viewport = new IntersectionObserver(([entry]) => {
       nearby = entry.isIntersecting;
       update();
-    }, { rootMargin: "180px 0px" }).observe(host);
-    plainMode.addEventListener("change", update);
-    addEventListener("beforeprint", () => { printing = true; restore(); });
-    addEventListener("afterprint", () => { printing = false; update(); });
+    }, { rootMargin: "180px 0px" });
+    viewport.observe(host);
+    plainMode.addEventListener("change", update, { signal });
+    addEventListener("beforeprint", () => { printing = true; restore(); }, { signal });
+    addEventListener("afterprint", () => { printing = false; update(); }, { signal });
+    signal.addEventListener("abort", () => {
+      resize.disconnect();
+      viewport.disconnect();
+      restore();
+    }, { once: true });
   }
 
-  if ("content" in HTMLCanvasElement.prototype && "drawElementImage" in CanvasRenderingContext2D.prototype && "moveBefore" in Element.prototype) {
-    document.querySelectorAll<HTMLElement>("[data-canvas-blocks]").forEach(prepareBlocks);
-    document.querySelectorAll<HTMLElement>("[data-canvas-surface]").forEach(watchSurface);
-  } else {
-    document.querySelectorAll<HTMLElement>("[data-magnetic-title] > .surface-content")
-      .forEach((content) => watchMagneticTitle(content.parentElement!, content));
-    document.querySelectorAll<HTMLElement>("[data-page-turn] > .surface-content")
-      .forEach((content) => watchInkTransition(content.parentElement!, content));
-  }
+  onPage((signal) => {
+    if ("content" in HTMLCanvasElement.prototype && "drawElementImage" in CanvasRenderingContext2D.prototype && "moveBefore" in Element.prototype) {
+      document.querySelectorAll<HTMLElement>("[data-canvas-blocks]").forEach(prepareBlocks);
+      document.querySelectorAll<HTMLElement>("[data-canvas-surface]").forEach(host => watchSurface(host, signal));
+    } else {
+      document.querySelectorAll<HTMLElement>("[data-magnetic-title] > .surface-content")
+        .forEach((content) => watchMagneticTitle(content.parentElement!, content, signal));
+      document.querySelectorAll<HTMLElement>("[data-page-turn] > .surface-content")
+        .forEach((content) => watchInkTransition(content.parentElement!, content, signal));
+    }
+  });
 </script>

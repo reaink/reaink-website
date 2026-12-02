@@ -94,10 +94,14 @@ for (const post of posts) {
 </style>
 
 <script>
-  for (const archive of document.querySelectorAll<HTMLElement>(".archive[id]")) {
+  import { onPage } from "@/lib/page";
+
+  onPage(() => {
+    const archive = document.getElementById("article-index");
+    if (!archive) return;
     const label = archive.querySelector<HTMLLabelElement>(".search");
     const input = label?.querySelector("input");
-    if (!label || !input) continue;
+    if (!label || !input) return;
     const normalize = (value: string) => value.normalize("NFKC").toLowerCase();
     const groups = [...archive.querySelectorAll<HTMLElement>("[data-year]")].map(section => ({
       section,
@@ -108,7 +112,7 @@ for (const post of posts) {
       })),
     }));
     const status = archive.querySelector<HTMLElement>(".matches")!;
-    input.addEventListener("input", () => {
+    const filter = () => {
       const words = normalize(input.value).trim().split(/\s+/).filter(Boolean);
       let matches = 0;
       for (const { section, jump, rows } of groups) {
@@ -125,7 +129,16 @@ for (const post of posts) {
         matches += count;
       }
       status.textContent = words.length ? (matches ? `找到 ${matches} 篇文章` : "没有匹配的文章，试试其他标题或标签。") : "";
+    };
+    input.value = new URLSearchParams(location.search).get("q") ?? "";
+    filter();
+    input.addEventListener("input", () => {
+      filter();
+      const url = new URL(location.href);
+      if (input.value) url.searchParams.set("q", input.value);
+      else url.searchParams.delete("q");
+      history.replaceState(history.state, "", url);
     });
     label.hidden = false;
-  }
+  });
 </script>
