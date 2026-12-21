@@ -1,0 +1,15 @@
+name: reaink-website
+
+services:
+  reaink-website:
+    image: ${REAINK_WEBSITE_IMAGE:-ghcr.io/reaink/reaink-website:latest}
+    container_name: reaink-website
+    restart: unless-stopped
+    mem_limit: 64m
+    networks:
+      - edge-net
+
+networks:
+  edge-net:
+    name: ${EDGE_NETWORK_NAME:-keytao_keytao-net}
+    external: true
