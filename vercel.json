@@ -6,25 +6,14 @@
   "outputDirectory": ".vercel-redirect-out",
   "redirects": [
     {
-      "source": "/",
+      "source": "/(.*)",
       "missing": [
         {
           "type": "host",
           "value": "www\\.rea\\.ink"
         }
       ],
-      "destination": "https://www.rea.ink/",
-      "permanent": true
-    },
-    {
-      "source": "/:path+",
-      "missing": [
-        {
-          "type": "host",
-          "value": "www\\.rea\\.ink"
-        }
-      ],
-      "destination": "https://www.rea.ink/:path+",
+      "destination": "https://www.rea.ink/$1",
       "permanent": true
     }
   ]
