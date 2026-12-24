@@ -70,7 +70,7 @@ const navLinks = [
       }, 0);
     </script>
   </head>
-  <body class="min-h-screen bg-background text-foreground antialiased">
+  <body class="flex min-h-screen flex-col bg-background text-foreground antialiased">
     <a class="skip-link" href="#main-content">跳至正文</a>
     <header class:list={["site-header", currentPath === "/" && "home-header"]}>
       <div class="shell header-row">
@@ -91,7 +91,7 @@ const navLinks = [
         </button>
       </div>
     </header>
-    <main id="main-content" tabindex="-1" class:list={[currentPath !== "/" && "shell", !wide && "reading-shell"]}>
+    <main id="main-content" tabindex="-1" class:list={["flex-1", currentPath !== "/" && "shell", !wide && "reading-shell"]}>
       {showPageview && (
         <div id="busuanzi_container_page_pv" style="display:none" class="mb-4 text-xs text-muted-foreground">
           本文阅读 <span id="busuanzi_value_page_pv"></span> 次
@@ -105,7 +105,7 @@ const navLinks = [
         <div class="footer-meta">
           <span id="busuanzi_container_site_uv" style="display:none">访客 <span id="busuanzi_value_site_uv"></span></span>
           <span id="busuanzi_container_site_pv" style="display:none">访问 <span id="busuanzi_value_site_pv"></span></span>
-          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">陕ICP备2026039785号-1</a>
+          <a class="footer-icp" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">陕ICP备2026039785号-1</a>
         </div>
       </div>
     </footer>
